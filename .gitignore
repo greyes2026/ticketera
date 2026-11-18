@@ -1,0 +1,27 @@
+# Java y Maven
+target/
+*.class
+*.jar
+*.war
+
+# Gradle (por si se generan archivos auxiliares)
+.gradle/
+build/
+
+# Variables de entorno y secretos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Registros
+*.log
+
+# Configuración local de IDE
+.idea/
+.vscode/
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
