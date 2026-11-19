@@ -23,14 +23,23 @@ El sistema MUST asignar un ID de correlación único y registrar durablemente el
 
 ### Requirement: Completed requests record outcome and duration
 El sistema MUST registrar para cada solicitud su resultado de autenticación, código HTTP y duración desde la recepción hasta completar la respuesta. Un fallo de auditoría posterior al inicio MUST NOT cambiar el resultado funcional.
+Si falla la persistencia local del cierre, el servicio MUST intentar publicarlo directamente a RabbitMQ con el mismo ID de correlación y tipo `CIERRE`, independientemente del mecanismo usado para registrar el inicio.
 
 #### Scenario: Request completes and audit close is persisted
 - **WHEN** una solicitud termina después de registrar su inicio
 - **THEN** el registro contiene resultado de autenticación, código HTTP y duración, asociado al mismo ID de correlación
 
-#### Scenario: Audit close fails after processing starts
-- **WHEN** falla el registro de cierre después de iniciada la solicitud
-- **THEN** el sistema conserva el resultado funcional y la entrada iniciada queda disponible para identificarla como incompleta
+#### Scenario: Local audit close fails and broker fallback succeeds
+- **WHEN** falla la persistencia local del cierre y RabbitMQ confirma su publicación alternativa
+- **THEN** el servicio conserva la respuesta funcional y publica `CIERRE` con el mismo ID de correlación y los datos del resultado
+
+#### Scenario: Both audit close mechanisms fail
+- **WHEN** falla la persistencia local del cierre y RabbitMQ no confirma su publicación alternativa
+- **THEN** el servicio registra el error operativo y conserva la respuesta funcional; si el cierre no llega a Bitácora, el inicio queda disponible para identificarlo como incompleto
+
+#### Scenario: Broker confirms an audit close
+- **WHEN** RabbitMQ confirma la publicación alternativa de un cierre
+- **THEN** esa confirmación no se interpreta como confirmación de persistencia en la bitácora central
 
 ### Requirement: Incomplete request records are identifiable
 El sistema MUST identificar registros que continúan `INICIADA` sin cierre al superar un umbral holgadamente mayor que el timeout HTTP máximo, con margen suficiente para el procesamiento legítimo.
@@ -40,7 +49,7 @@ El sistema MUST identificar registros que continúan `INICIADA` sin cierre al su
 - **THEN** queda identificado como incompleto para revisión administrativa
 
 ### Requirement: Central audit records are delivered asynchronously
-El sistema MUST replicar los registros locales completos hacia la bitácora central de forma asíncrona y reintentable. Las entregas repetidas MUST ser idempotentes por ID de correlación y tipo de evento.
+El sistema MUST replicar los registros locales hacia la bitácora central de forma asíncrona y reintentable. Las entregas repetidas MUST ser idempotentes por ID de correlación y tipo de evento; la bitácora MUST asociar inicio y cierre aunque lleguen fuera de orden.
 
 #### Scenario: Central audit service is temporarily unavailable
 - **WHEN** un registro local pendiente no puede centralizarse
@@ -49,6 +58,10 @@ El sistema MUST replicar los registros locales completos hacia la bitácora cent
 #### Scenario: Audit event is delivered more than once
 - **WHEN** la bitácora central recibe más de una vez el mismo evento de auditoría
 - **THEN** conserva un único evento lógico asociado a su ID de correlación
+
+#### Scenario: Audit close arrives before start
+- **WHEN** la bitácora central recibe un cierre antes del inicio con el mismo ID de correlación
+- **THEN** conserva ambos eventos y los asocia cuando recibe el inicio
 
 ### Requirement: Administrator can search read-only request audit
 El sistema MUST permitir al Administrador consultar una bitácora de solo lectura, paginada y filtrable por tiempo, servicio, código HTTP, usuario e ID de correlación. Los registros MUST excluir cuerpos de request/response, contraseñas y tokens.

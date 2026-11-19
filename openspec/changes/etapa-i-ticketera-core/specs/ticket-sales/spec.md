@@ -54,6 +54,13 @@ El sistema MUST confirmar una compra de forma atómica: si cualquier ítem no es
 - **WHEN** una solicitud contiene varios ítems y al menos uno dejó de estar disponible
 - **THEN** se rechaza toda la compra, no se modifica parcialmente el inventario y se identifican los ítems en conflicto
 
+### Requirement: Purchases and sale closure are coordinated
+Entradas/Ventas MUST verificar en la transacción que las ventas estén abiertas para el evento y la versión, y coordinar esa verificación con el cierre efectivo de ventas. El cierre MUST comprobar y cambiar el estado atómicamente solo si todavía no existen ventas.
+
+#### Scenario: Purchase and sale closure compete
+- **WHEN** una compra y el cierre de ventas de la misma versión se ejecutan concurrentemente
+- **THEN** si se confirma la compra se rechaza el cierre, y si se confirma el cierre se rechaza la compra sin modificar inventario
+
 ### Requirement: Purchase attempts are idempotent
 El sistema MUST asociar cada `Idempotency-Key` al Cliente y a una huella de la solicitud, y MUST conservar el resultado final del intento, incluso cuando sea un rechazo por disponibilidad o pago.
 

@@ -21,7 +21,7 @@ Las tasks numeradas son unidades de trabajo y verificación; no representan esfu
 - [ ] 3.1 Crear modelo y migraciones de eventos con tipo, categoría, participantes reutilizables, ubicación, borrador y oferta versionada; verificar validaciones y relaciones con pruebas unitarias.
 - [ ] 3.2 Implementar creación y edición del evento/oferta en `BORRADOR`, edición de solo descripción después de ventas y autorización por propietario/Administrador; verificar límites de permisos y cambios permitidos con pruebas HTTP.
 - [ ] 3.3 Implementar listado público paginado y ordenado por inicio, detalle con visibilidad por rol y cierre de venta al inicio del evento; verificar filtros de estado y fechas con pruebas.
-- [ ] 3.4 Implementar despublicación solo antes de ventas y derivación de `FINALIZADO` al inicio; verificar que los eventos con ventas no puedan despublicarse, que los eventos iniciados no admitan nuevas compras ni aparezcan en el listado público de venta, y que sigan consultables por el propietario y el Administrador, además de accesibles a compradores desde su historial.
+- [ ] 3.4 Implementar despublicación solo tras confirmar el cierre de ventas sin ventas previas en Entradas/Ventas y derivación de `FINALIZADO` al inicio; verificar rechazo del cierre tras una venta, resultado incierto ante timeout, que los eventos iniciados no admitan nuevas compras ni aparezcan en el listado público de venta, y que sigan consultables por el propietario y el Administrador, además de accesibles a compradores desde su historial.
 - [ ] 3.5 Cargar al menos 20 eventos ficticios idempotentemente, variados por tipo, categoría, participantes y ubicación en Argentina; verificar conteo y diversidad tras reiniciar el entorno.
 - [ ] 3.6 Documentar capacidades y permisos de Eventos en el contrato REST; verificar rutas y respuestas con pruebas HTTP.
 
@@ -29,10 +29,10 @@ Las tasks numeradas son unidades de trabajo y verificación; no representan esfu
 
 - [ ] 4.1 Crear inventario de asientos numerados y zonas con cupo/precio ARS, ligado a evento y versión, e incluir snapshot descriptivo recibido al publicar; verificar aprovisionamiento repetido sin duplicados.
 - [ ] 4.2 Implementar consulta pública de disponibilidad y versión de configuración; verificar precios, asientos y cupos solo para eventos publicados dentro de la ventana de venta.
-- [ ] 4.3 Implementar `POST /purchases` con clave idempotente por Cliente y huella de request, validación de versión y compra completa en una transacción; verificar que requests inválidos, obsoletos o parcialmente indisponibles no mutan inventario.
+- [ ] 4.3 Implementar `POST /purchases` con clave idempotente por Cliente y huella de request, validación de versión y venta abierta, y compra completa en una transacción coordinada con el cierre efectivo de ventas; verificar que requests inválidos, obsoletos, con ventas cerradas o parcialmente indisponibles no mutan inventario.
 - [ ] 4.4 Implementar la simulación de pago aprobada por defecto y rechazo determinista solo en pruebas/desarrollo; verificar rechazo persistido idempotentemente sin compra ni decremento de inventario.
 - [ ] 4.5 Implementar emisión de tickets y endpoints de historial/detalle exclusivos del Cliente dueño; verificar snapshots, paginación y respuesta 404 al consultar compras ajenas.
-- [ ] 4.6 Ejecutar pruebas de integración concurrentes contra PostgreSQL para el mismo asiento y último cupo general; verificar una sola venta por asiento, ausencia de sobrecupo y atomicidad de cada pedido.
+- [ ] 4.6 Ejecutar pruebas de integración concurrentes contra PostgreSQL para el mismo asiento, último cupo general y compra frente a cierre de ventas; verificar una sola venta por asiento, ausencia de sobrecupo, atomicidad de cada pedido y ambos resultados posibles de la carrera con despublicación.
 - [ ] 4.7 Documentar compra, disponibilidad, errores e historial en el contrato REST; verificar ejemplos de clave idempotente y respuestas 201/409/422.
 
 ## 5. Publicación asíncrona de inventario
@@ -47,7 +47,7 @@ Las tasks numeradas son unidades de trabajo y verificación; no representan esfu
 
 - [ ] 6.1 Implementar filtro HTTP previo a autenticación que asigne correlación y persista inicio más outbox local; verificar orden, campos y duración con pruebas.
 - [ ] 6.2 Implementar fallback inicial a RabbitMQ con publisher confirm y respuesta 503 si ambos registros fallan; verificar que no se ejecuta autenticación ni negocio en ese caso.
-- [ ] 6.3 Implementar cierre de bitácora, identificación de solicitudes incompletas con umbral conservador y replicación asíncrona idempotente; verificar que fallos posteriores no alteran respuesta y pendientes se reintentan.
+- [ ] 6.3 Implementar cierre de bitácora con fallback directo a RabbitMQ ante cualquier fallo de persistencia local, identificación de solicitudes incompletas con umbral conservador y replicación asíncrona idempotente; verificar cierre local y fallback, fallo de ambos mecanismos sin alterar la respuesta, reporte del error, asociación fuera de orden, deduplicación y reintento de pendientes persistidos. Publisher confirm no implica persistencia central.
 - [ ] 6.4 Implementar almacenamiento y consulta central paginada, filtros y autorización exclusiva de Administrador; verificar deduplicación, exclusión de secretos y filtros con pruebas.
 - [ ] 6.5 Probar consulta administrativa de logs y propagación del ID de correlación en los servicios; verificar resultado y duración de solicitudes exitosas y rechazadas.
 

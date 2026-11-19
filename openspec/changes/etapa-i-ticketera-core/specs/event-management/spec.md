@@ -106,15 +106,28 @@ El sistema MUST distinguir errores transitorios de errores permanentes y un rein
 - **THEN** Eventos publica una nueva versión de configuración y no reutiliza la identidad de la versión anterior
 
 ### Requirement: Event offer changes are restricted after sales
-El sistema MUST permitir editar la oferta solo en `BORRADOR`. Un evento publicado sin ventas puede volver a `BORRADOR`; después de la primera venta, el evento no puede despublicarse y solo su descripción puede modificarse.
+El sistema MUST permitir editar la oferta solo en `BORRADOR`. Un evento publicado sin ventas puede volver a `BORRADOR` solo tras confirmar el cierre efectivo de ventas en Entradas/Ventas; después de la primera venta, el evento no puede despublicarse y solo su descripción puede modificarse.
 
 #### Scenario: Unpublish event without sales
-- **WHEN** el propietario o un Administrador despublica un evento sin ventas
-- **THEN** el sistema lo oculta del listado público, bloquea nuevas compras y lo devuelve a `BORRADOR`
+- **WHEN** el propietario o un Administrador solicita despublicar un evento sin ventas
+- **THEN** Eventos solo lo oculta del listado público y lo devuelve a `BORRADOR` después de recibir de Entradas/Ventas la confirmación del cierre efectivo de ventas
+- **AND** si el cierre no se confirma o su resultado es incierto por timeout, Eventos conserva el evento como `PUBLICADO`
 
 #### Scenario: Reject unpublish after a sale
 - **WHEN** alguien intenta despublicar un evento con al menos una venta
 - **THEN** el sistema rechaza la operación y el evento permanece publicado
+
+#### Scenario: Concurrent purchase wins over unpublish
+- **WHEN** una compra se confirma antes de que Entradas/Ventas pueda cerrar las ventas para despublicar esa versión
+- **THEN** Entradas/Ventas rechaza el cierre y Eventos conserva el evento publicado
+
+#### Scenario: Unpublish wins over concurrent purchase
+- **WHEN** Entradas/Ventas cierra las ventas de una versión sin ventas antes de que se confirme una compra concurrente
+- **THEN** rechaza la compra y Eventos devuelve el evento a `BORRADOR` tras confirmar el cierre
+
+#### Scenario: Unpublish close request times out
+- **WHEN** Eventos no recibe respuesta a tiempo al solicitar el cierre de ventas
+- **THEN** considera incierto el resultado y no interpreta automáticamente el timeout como un rechazo del cierre ni confirma la transición a `BORRADOR`
 
 #### Scenario: Restrict edits after a sale
 - **WHEN** un usuario intenta cambiar título, tipo, categoría, participantes, fecha, horario, ubicación, precios o inventario después de la primera venta
