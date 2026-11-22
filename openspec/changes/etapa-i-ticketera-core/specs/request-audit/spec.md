@@ -41,6 +41,30 @@ Si falla la persistencia local del cierre, el servicio MUST intentar publicarlo 
 - **WHEN** RabbitMQ confirma la publicación alternativa de un cierre
 - **THEN** esa confirmación no se interpreta como confirmación de persistencia en la bitácora central
 
+#### Scenario: Correlation of an authenticated internal request
+- **WHEN** un servicio realiza una solicitud HTTP interna con `X-Parent-Correlation-Id` y el receptor valida la credencial de servicio
+- **THEN** el receptor genera un `correlationId` propio y registra el valor recibido como `parentCorrelationId` en `CIERRE`
+- **AND** el emisor envía en esa cabecera el ID de correlación de su solicitud
+- **AND** registra `INICIADA` antes de autenticar y no incluye el padre ni la credencial de servicio en ese inicio
+
+#### Scenario: Untrusted internal correlation
+- **WHEN** una solicitud a una ruta interna incluye `X-Parent-Correlation-Id` pero la credencial de servicio falta o es inválida
+- **THEN** el receptor rechaza la solicitud y no registra el valor recibido como padre; `parentCorrelationId` es `null`
+- **AND** un JWT de usuario por sí solo no acredita el origen interno
+
+#### Scenario: Correlation header on a public route
+- **WHEN** una solicitud a una ruta pública incluye `X-Parent-Correlation-Id`
+- **THEN** el receptor ignora esa cabecera y registra `parentCorrelationId: null` en `CIERRE`
+
+### Requirement: Authentication outcomes use a fixed vocabulary
+El sistema MUST registrar `authenticationResult` en cada `CIERRE` usando únicamente `AUTHENTICATED`, `UNAUTHENTICATED` o `NOT_REQUIRED`.
+
+#### Scenario: Authentication result matches request authentication
+- **WHEN** el servicio registra el cierre de una solicitud HTTP
+- **THEN** usa `AUTHENTICATED` si las credenciales se validaron correctamente, incluso cuando la autorización posterior responde `403`
+- **AND** usa `UNAUTHENTICATED` si faltan credenciales o son inválidas en una ruta que requiere autenticación
+- **AND** usa `NOT_REQUIRED` si la ruta no requiere autenticación
+
 ### Requirement: Incomplete request records are identifiable
 El sistema MUST identificar registros que continúan `INICIADA` sin cierre al superar un umbral holgadamente mayor que el timeout HTTP máximo, con margen suficiente para el procesamiento legítimo.
 
@@ -55,24 +79,53 @@ El sistema MUST replicar los registros locales hacia la bitácora central de for
 - **WHEN** un registro local pendiente no puede centralizarse
 - **THEN** permanece pendiente y se reintenta sin bloquear la respuesta de negocio ya producida
 
+### Requirement: Central persistence is acknowledged to producers
+Bitácora MUST enviar un ACK de aplicación después de persistir cada evento, incluso si ya estaba persistido. El ACK MUST identificar al servicio emisor, `correlationId` y `eventType`, y enviarse a una cola durable de confirmaciones de ese servicio. El emisor MUST mantener el evento pendiente en su outbox hasta procesar el ACK correspondiente.
+
+#### Scenario: Central persistence is acknowledged to the producer
+- **WHEN** Bitácora persiste un evento recibido
+- **THEN** envía un ACK de aplicación con `service`, `correlationId` y `eventType` a la cola durable de confirmaciones del servicio emisor
+- **AND** el emisor marca como centralizado únicamente el evento de outbox que coincide con esos campos
+
 #### Scenario: Audit event is delivered more than once
 - **WHEN** la bitácora central recibe más de una vez el mismo evento de auditoría
-- **THEN** conserva un único evento lógico asociado a su ID de correlación
+- **THEN** conserva un único evento por combinación de `service`, `correlationId` y `eventType`
+- **AND** vuelve a enviar el ACK de aplicación correspondiente
+
 
 #### Scenario: Audit close arrives before start
 - **WHEN** la bitácora central recibe un cierre antes del inicio con el mismo ID de correlación
 - **THEN** conserva ambos eventos y los asocia cuando recibe el inicio
 
+#### Scenario: Application acknowledgement is lost
+- **WHEN** el emisor no recibe el ACK de aplicación de un evento que Bitácora ya persistió
+- **THEN** conserva el evento pendiente en su outbox y lo reintenta
+- **AND** Bitácora deduplica el evento repetido y vuelve a enviar el ACK correspondiente
+
 ### Requirement: Administrator can search read-only request audit
-El sistema MUST permitir al Administrador consultar una bitácora de solo lectura, paginada y filtrable por tiempo, servicio, código HTTP, usuario e ID de correlación. Los registros MUST excluir cuerpos de request/response, contraseñas y tokens.
+El sistema MUST exponer `GET /api/v1/admin/audit-logs` para que un Administrador consulte una bitácora de solo lectura mediante JWT enviado con esquema Bearer. La consulta MUST aceptar los filtros opcionales `from`, `to`, `service`, `httpStatus`, `userId` y `correlationId`. `from` y `to` MUST filtrar inclusivamente por `occurredAt` en ISO 8601 con desplazamiento UTC explícito; `httpStatus` y `userId` filtran eventos `CIERRE`. Los parámetros `page` y `size` MUST ser enteros positivos obligatorios; `page` MUST comenzar en `1`. Los resultados MUST ordenarse cronológicamente en forma descendente, del registro más reciente al más antiguo. La respuesta MUST incluir `content`, `page`, `size`, `totalElements` y `totalPages`. `content` MUST ser un array de eventos independientes, sin agregación entre `INICIADA` y `CIERRE`. Cada elemento MUST incluir `correlationId`, `eventType`, `service` y `occurredAt`. Un elemento `INICIADA` MUST incluir `method` y `path` sin query string. Un elemento `CIERRE` MUST incluir `parentCorrelationId`, `authenticationResult`, `httpStatus` y `durationMs`; MUST incluir `userId` y `roles` cuando existan, y `parentCorrelationId` MUST ser `null` si no existe un padre validado. `page` MUST representar la página solicitada; `size`, la cantidad máxima de elementos en `content`; `totalElements`, el total de eventos coincidentes antes de paginar; y `totalPages`, la cantidad de páginas necesarias, con valor `0` cuando no haya coincidencias. Los registros MUST excluir cuerpos de request/response, contraseñas y tokens.
 
 #### Scenario: Administrator queries audit records
-- **WHEN** un Administrador consulta la bitácora con filtros o paginación
-- **THEN** recibe registros que coinciden con la consulta y muestran método, ruta sin parámetros sensibles, usuario/rol si existe, resultado, duración e ID de correlación
+- **WHEN** un Administrador envía `GET /api/v1/admin/audit-logs` con `Authorization` Bearer válido y filtros o parámetros `page` y `size` válidos
+- **THEN** recibe `200` con `content`, `page`, `size`, `totalElements` y `totalPages`, mostrando los registros coincidentes en orden cronológico descendente
+- **AND** cada registro incluye los campos comunes y los específicos de su tipo, y no contiene cuerpos de solicitudes o respuestas, contraseñas ni tokens
+- **AND** `totalElements` cuenta todos los eventos coincidentes antes de paginar; `totalPages` refleja las páginas necesarias y es `0` si no hay coincidencias
+
+#### Scenario: Audit events are returned independently
+- **WHEN** la consulta encuentra eventos `INICIADA` y `CIERRE` correspondientes a la misma solicitud
+- **THEN** cada evento aparece como un elemento independiente de `content`, sin agregación entre ellos
+
+#### Scenario: Invalid audit query parameters
+- **WHEN** un Administrador envía filtros o parámetros de paginación inválidos a `GET /api/v1/admin/audit-logs`
+- **THEN** el sistema responde `400` con el código `INVALID_REQUEST`
+
+#### Scenario: Audit query without valid authentication
+- **WHEN** una persona consulta `GET /api/v1/admin/audit-logs` sin JWT o con un JWT inválido
+- **THEN** el sistema responde `401` con el código `UNAUTHORIZED`
 
 #### Scenario: Non-administrator queries audit records
-- **WHEN** una persona que no tiene `ADMINISTRADOR` intenta consultar la bitácora
-- **THEN** el sistema rechaza la consulta por permisos insuficientes
+- **WHEN** una persona autenticada que no tiene `ADMINISTRADOR` consulta `GET /api/v1/admin/audit-logs`
+- **THEN** el sistema responde `403` con el código `FORBIDDEN`
 
 ### Requirement: Audit records are retained during the academic project
 El sistema MUST conservar los registros de bitácora durante todo el proyecto académico, sin permitir su borrado manual ni su purga automática en Etapa I.
