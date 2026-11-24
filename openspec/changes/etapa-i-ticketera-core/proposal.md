@@ -12,6 +12,7 @@ Los contratos v2 cierran los flujos, mensajes, estados, permisos y respuestas HT
 - Definir la gestión de eventos, publicaciones, despublicaciones, visibilidad y consulta.
 - Definir la inicialización de inventario, disponibilidad, cierre de ventas y compras de tickets.
 - Definir la replicación y consulta centralizada de eventos de bitácora HTTP.
+- Proveer mockups de los flujos principales, pruebas de unidad e integración, datos iniciales variados y un entorno reproducible para desarrollo y evaluación.
 - Mantener fuera de alcance las devoluciones, colas masivas de venta, recomendaciones, búsqueda avanzada y cache.
 
 ## Capabilities
