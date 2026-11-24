@@ -458,9 +458,47 @@ detalles de Entradas/Ventas. `correlationId` identifica la solicitud pública.
 
 **Emisor:** cada servicio. **Receptor:** Bitácora. **Medio:** RabbitMQ.
 
-Cada servicio genera un `correlationId` único por solicitud HTTP y registra dos
-eventos JSON: `INICIADA` antes de autenticación y lógica de negocio y `CIERRE`
-al completar la solicitud.
+### Topología RabbitMQ
+
+#### Auditoría
+
+| Elemento | Valor |
+|---|---|
+| Exchange | `ticketera.audit` |
+| Tipo | `direct` |
+| Durable | `true` |
+| Routing key | `audit.event` |
+| Cola | `audit.events` |
+| Binding | `audit.events ← audit.event` |
+
+Recibe los eventos `INICIADA` y `CIERRE` destinados a Bitácora.
+
+#### ACK de Bitácora
+
+**Exchange**
+
+| Elemento | Valor |
+|---|---|
+| Exchange | `ticketera.audit.ack` |
+| Tipo | `direct` |
+| Durable | `true` |
+
+**Routing keys, colas y bindings**
+
+Todas las colas son durables.
+
+| Servicio emisor | Routing key | Cola | Binding |
+|---|---|---|---|
+| Eventos | `events` | `events.audit.ack` | `events.audit.ack ← events` |
+| Entradas/Ventas | `sales` | `sales.audit.ack` | `sales.audit.ack ← sales` |
+| Identidad | `identity` | `identity.audit.ack` | `identity.audit.ack ← identity` |
+| Bitácora | `audit` | `audit.audit.ack` | `audit.audit.ack ← audit` |
+
+Se utiliza el valor del campo `service` del ACK como routing key.
+
+El ACK contiene `service`, `correlationId` y `eventType`. Bitácora lo publica después de persistir centralmente el evento.
+
+Cada servicio genera un `correlationId` único por solicitud HTTP y registra dos eventos JSON: `INICIADA` antes de autenticación y lógica de negocio y `CIERRE` al completar la solicitud.
 
 | Campo | Tipo | Evento y significado |
 |---|---|---|
