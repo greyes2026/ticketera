@@ -1,4 +1,4 @@
-# Decisiones y Parches de MVP (`mvp-proposal-test`)
+# Decisiones y Parches de MVP — Etapa I
 
 Este archivo registra decisiones puntuales y parches temporales acordados para destrabar la implementación del MVP sin rediseñar el dominio ni alterar anticipadamente los artefactos base del change.
 
