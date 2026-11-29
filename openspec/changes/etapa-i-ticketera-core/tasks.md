@@ -2,7 +2,7 @@
 
 ## 0. Esquemas Base y Estructura de Servicios
 
-- [ ] 0.1 Generar la estructura base de los cuatro proyectos Spring Boot (puertos `8081` a `8084`) y sus archivos `application.yml`.
+- [x] 0.1 Generar la estructura base de los cuatro proyectos Spring Boot (puertos `8081` a `8084`) y sus archivos `application.yml`.
 - [ ] 0.2 Generar las migraciones SQL iniciales para las cuatro bases PostgreSQL, tomando como referencia `contratos-v2.md`, `design.md` y `ADRs.md`, sin implementar todavía lógica de negocio.
 
 ## 1. Identidad y acceso

@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: ms-eventos
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ticketera_eventos
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQL10Dialect
+        format_sql: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        retry:
+          enabled: true
+          max-attempts: 3
+        acknowledge-mode: manual_ack
+
+server:
+  port: 8082
+  servlet:
+    context-path: /
+
+jwt:
+  public-key: ${JWT_PUBLIC_KEY:}
+
+service:
+  token: ${SERVICE_TOKEN:}
+
+logging:
+  level:
+    root: INFO
+    com.ticketera: DEBUG
