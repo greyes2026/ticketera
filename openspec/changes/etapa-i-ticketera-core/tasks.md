@@ -37,6 +37,5 @@
 ## 5. Integración del MVP
 
 - [ ] 5.1 [P1 - CAMINO FELIZ] Preparar el entorno reproducible de integración con PostgreSQL y RabbitMQ mediante Docker Compose, aplicar las migraciones y cargar los datos y credenciales de prueba; incorporar las implementaciones de los cuatro microservicios y verificar el flujo completo, incluida la auditoría correlacionada y la persistencia central. Comprobar que el entorno pueda restablecerse para repetir las pruebas.
-- [ ] 5.2 [P1 - CAMINO FELIZ] Verificar los contratos HTTP y RabbitMQ principales con pruebas de unidad e integración del alcance definido.
-microservicios y dependencias, y pruebas de integración multi-servicio para validar el flujo completo cuando estén disponibles las cuatro implementaciones. Comprobar la disponibilidad de la infraestructura requerida y la repetibilidad de las pruebas.
+- [ ] 5.2 [P1 - CAMINO FELIZ] Verificar los contratos HTTP y RabbitMQ principales con pruebas de unidad e integración del alcance definido, ejecutadas por cada integrante sobre sus microservicios y dependencias, y pruebas de integración multi-servicio para validar el flujo completo cuando estén disponibles las cuatro implementaciones. Comprobar la disponibilidad de la infraestructura requerida y la repetibilidad de las pruebas.
 - [ ] 5.3 [P1 - CAMINO FELIZ] Revisar que no existan implementaciones ni pruebas de devoluciones, colas masivas, recomendaciones o búsqueda avanzada en este cambio.

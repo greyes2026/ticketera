@@ -23,6 +23,23 @@ Cada dominio conserva su información local y no comparte tablas. La comunicaci�
 ### Identidad y autorización
 Identidad emite JWT RS256 con `sub`, `roles` y vencimiento. Los servicios protegidos cargan la clave pública al iniciar y validan localmente.
 
+### Aprovisionamiento del Administrador inicial
+
+El aprovisionamiento se ejecuta automáticamente durante el inicio del microservicio Identidad.
+
+- **Configuración requerida:**
+  - `INITIAL_ADMIN_EMAIL`: correo electrónico del Administrador inicial.
+  - `INITIAL_ADMIN_PASSWORD`: contraseña inicial del Administrador.
+- Si ya existe un usuario con rol `ADMINISTRADOR`, el aprovisionamiento se omite sin modificar cuentas existentes.
+- Si no existe un Administrador, se validan ambas variables. Si la configuración requerida falta o es inválida, el inicio de Identidad falla claramente.
+- Si `INITIAL_ADMIN_EMAIL` corresponde a una cuenta existente sin rol `ADMINISTRADOR`, el aprovisionamiento no modifica esa cuenta ni le asigna privilegios. Identidad informa claramente el conflicto de configuración y no completa su inicio.
+- Si el correo configurado no corresponde a una cuenta existente, se crea la cuenta.
+- Identidad genera el `userId` y asigna exclusivamente el rol `ADMINISTRADOR`.
+- El correo y la contraseña se procesan aplicando las reglas de validación y normalización acordadas para registro y login.
+- La contraseña se almacena únicamente mediante su hash seguro.
+- Las credenciales se configuran fuera del repositorio y no se incluyen en registros ni logs.
+- El proceso es idempotente y no requiere un endpoint específico.
+
 ### Búsqueda administrativa de clientes (Identidad y Acceso)
 - Exponer `GET /api/v1/users?email={email}`, protegido por autenticación y rol administrativo.
 - Buscar por coincidencia exacta de email y devolver únicamente usuarios con rol `CLIENTE`.
