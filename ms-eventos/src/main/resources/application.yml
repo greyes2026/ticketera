@@ -12,7 +12,6 @@ spring:
       ddl-auto: validate
     properties:
       hibernate:
-        dialect: org.hibernate.dialect.PostgreSQL10Dialect
         format_sql: true
   jackson:
     serialization:
@@ -27,7 +26,7 @@ spring:
         retry:
           enabled: true
           max-attempts: 3
-        acknowledge-mode: manual_ack
+        acknowledge-mode: MANUAL
 
 server:
   port: 8082
