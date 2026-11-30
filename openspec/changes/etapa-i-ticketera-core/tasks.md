@@ -4,6 +4,7 @@
 
 - [x] 0.1 Generar la estructura base de los cuatro proyectos Spring Boot (puertos `8081` a `8084`) y sus archivos `application.yml`.
 - [x] 0.2 Generar las migraciones SQL iniciales para las cuatro bases PostgreSQL, tomando como referencia `contratos-v2.md`, `design.md` y `ADRs.md`, sin implementar todavía lógica de negocio.
+- [x] 0.3 Crear la migración V2 de `ms-eventos` para ampliar el esquema de gestión de eventos, incorporando participantes, asociaciones, zonas y asientos.
 
 ## 1. Identidad y acceso
 
