@@ -73,7 +73,7 @@ public class EventService {
     public EventResponse updateEvent(String eventId, CreateEventRequest request, String ownerId) {
         validateCreateEventRequest(request);
         
-        Event event = eventRepository.findByEventId(eventId)
+        Event event = eventRepository.findByEventIdForUpdate(eventId)
                 .orElseThrow(() -> new EventNotFoundException("Evento no encontrado."));
         
         if (!event.getOwnerId().equals(ownerId)) {

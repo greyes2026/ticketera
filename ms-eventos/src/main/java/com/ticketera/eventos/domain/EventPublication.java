@@ -7,6 +7,12 @@ import java.util.UUID;
 @Entity
 @Table(name = "event_publications")
 public class EventPublication {
+
+    public static final String PENDING = "PENDING";
+    public static final String SUCCESS = "SUCCESS";
+    public static final String REJECTED = "REJECTED";
+    public static final String TECHNICAL_ERROR = "TECHNICAL_ERROR";
+    public static final String TIMEOUT = "TIMEOUT";
     
     @Id
     private UUID id;

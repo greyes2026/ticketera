@@ -144,6 +144,16 @@ class JwtTokenProviderTest {
         
         assertNull(roles, "Debe rechazar token vencido (retorna null)");
     }
+
+    @Test
+    void malformedAndEmptyTokensAreRejectedWithoutThrowing() {
+        JwtTokenProvider provider = new JwtTokenProvider(base64DerKey);
+
+        assertNull(provider.extractUserId("malformed-token"));
+        assertNull(provider.extractRoles("malformed-token"));
+        assertNull(provider.extractUserId(""));
+        assertNull(provider.extractRoles(""));
+    }
     
     @Test
     void testExtractUserIdWrongKeySignature() throws Exception {

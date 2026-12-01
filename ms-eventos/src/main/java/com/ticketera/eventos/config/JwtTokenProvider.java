@@ -71,7 +71,7 @@ public class JwtTokenProvider {
             }
             
             return sub;
-        } catch (JwtException e) {
+        } catch (JwtException | IllegalArgumentException e) {
             return null;
         }
     }
@@ -111,7 +111,7 @@ public class JwtTokenProvider {
             }
             
             return (List<String>) rolesList;
-        } catch (JwtException e) {
+        } catch (JwtException | IllegalArgumentException e) {
             return null;
         }
     }

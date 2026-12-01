@@ -23,10 +23,15 @@ spring:
     password: ${RABBITMQ_PASSWORD:ticketera}
     listener:
       simple:
+        default-requeue-rejected: false
         retry:
           enabled: true
           max-attempts: 3
         acknowledge-mode: MANUAL
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 server:
   port: 8082
@@ -38,6 +43,21 @@ jwt:
 
 service:
   token: ${SERVICE_TOKEN:}
+
+events:
+  publication:
+    timeout: ${EVENT_PUBLICATION_TIMEOUT:30s}
+  outbox:
+    poll-interval: ${EVENT_OUTBOX_POLL_INTERVAL:1000}
+  amqp:
+    exchange: ${EVENTS_PUBLICATION_EXCHANGE:ticketera.publication}
+    dead-letter-exchange: ${EVENTS_DEAD_LETTER_EXCHANGE:dlx.mvp.events}
+    dead-letter-queue: ${EVENTS_DEAD_LETTER_QUEUE:dlq.mvp.events}
+    dead-letter-routing-key: ${EVENTS_DEAD_LETTER_ROUTING_KEY:events.dlq}
+    initialization-routing-key: ${EVENTS_INITIALIZATION_ROUTING_KEY:inventory.initialize}
+    event-published-routing-key: ${EVENT_PUBLISHED_ROUTING_KEY:event.published}
+    initialization-result-queue: ${EVENT_INITIALIZATION_RESULT_QUEUE:events.inventory.initialization.result}
+    initialization-result-routing-key: ${EVENT_INITIALIZATION_RESULT_ROUTING_KEY:inventory.initialization.result}
 
 logging:
   level:

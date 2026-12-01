@@ -16,7 +16,7 @@
 ## 2. Gestión de eventos
 
 - [x] 2.1 [P1 - CAMINO FELIZ] Implementar creación, edición y consulta de borradores con visibilidad por rol; verificar validaciones, permisos y respuestas con tests.
-- [ ] 2.2 [P1 - CAMINO FELIZ] Implementar estado de publicación, versiones, intentos y reintentos asíncronos; verificar éxito, rechazo permanente y resultado tardío con tests.
+- [x] 2.2 [P1 - CAMINO FELIZ] Implementar estado de publicación, versiones, intentos y reintentos asíncronos; verificar éxito, rechazo permanente y resultado tardío con tests.
 - [ ] 2.3 [P2 - COMPLEMENTO] Implementar despublicación y coordinación HTTP con cierre de ventas; verificar confirmación, ventas existentes, timeout y recuperación explícita.
 - [ ] 2.4 [P1 - CAMINO FELIZ] Implementar consulta de estado y cambios de descripción; verificar que los estados acordados y las respuestas se preservan.
 
