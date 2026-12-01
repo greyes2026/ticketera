@@ -23,20 +23,36 @@ Que un ADR esté aprobado lo hace vinculante en lo acordado, pero no implica que
 
 * **Estado:** Aprobado (parche MVP)
 * **Tareas asociadas:** `2.2`, `3.1`
+
 * **Topología acordada:**
   * **Dead Letter Exchange (DLX):** `dlx.mvp.events` (`direct`)
   * **Cola DLQ:** `dlq.mvp.events` (`durable = true`, `auto-delete = false`)
   * **Routing key y binding:** `events.dlq` vinculando `dlx.mvp.events` → `dlq.mvp.events`
+
 * **Manejo de fallos y reintentos:**
-  * **Error transitorio:** reintentos acotados; si se agotan, derivar a la DLQ. **Pendiente de definición concreta:** el mecanismo específico de reintentos acotados no está cerrado aquí; no debe ser elegido autónomamente por el agente/Copilot y debe tratarse como decisión de implementación pendiente si se requiere ese detalle.
-  * **Error definitivo:** rechazar y derivar directamente a la DLQ.
-  * Configurar explícitamente el mecanismo de *dead-letter* en RabbitMQ (no depender solo de `requeue = false` como si fuera una política completa de reintentos).
+
+  Se distinguen dos niveles independientes de reintentos:
+
+  * **Nivel de transporte (AMQP — Listener Entradas/Ventas):**
+    * Controla las excepciones no capturadas durante el procesamiento del mensaje.
+    * Utiliza el mecanismo nativo de reintentos del listener de Spring AMQP (`spring.rabbitmq.listener.simple.retry.enabled: true`, `max-attempts: 3`).
+    * Agotados los intentos, rechaza el mensaje sin reencolado (`basic.reject(requeue=false)`). La derivación efectiva a `dlq.mvp.events` depende de que la cola de origen tenga configurados el DLX y la routing key acordados.
+    * Este mecanismo no altera `retryNumber`.
+
+  * **Nivel de dominio (Saga — Publicación en Eventos):**
+    * **`REJECTED`:** respuesta funcional válida. Entradas/Ventas persiste el resultado y la respuesta en su outbox dentro de la misma transacción local antes del ACK. Eventos procesa el rechazo como resultado permanente y no consume `retryNumber`.
+    * **`TECHNICAL_ERROR`:** respuesta técnica transitoria. Cada resultado `TECHNICAL_ERROR` válido consume como máximo un incremento de `retryNumber` en Eventos, evitando incrementos por respuestas duplicadas, hasta un máximo de tres reintentos automáticos.
+    * **`TIMEOUT`:** ausencia de respuesta detectada por Eventos dentro del plazo configurado, contado a partir de la confirmación de publicación y verificación de enrutamiento. Incrementa `retryNumber` en Eventos.
+    * **Agotados los tres reintentos lógicos:** Eventos persiste, en una misma transacción local, el estado `ERROR_PUBLICACION` y la copia del último comando en su outbox, con `retryNumber: 3`. Su envío a `dlx.mvp.events` requiere *publisher confirm* y verificación de enrutamiento. Si el envío falla o no tiene ruta, permanece pendiente en la outbox y se reintenta su entrega con los mismos datos, sin reiniciar la inicialización. La DLQ es terminal y no admite reprocesamiento automático.
+
 * **Responsabilidad de configuración:**
   * Parametrizar los valores de topología en configuración (`application.yml` / variables de entorno) con los valores acordados por defecto.
-  * Las colas de origen deben configurarse con el DLX y la *routing key* correspondientes para que los mensajes rechazados o fallidos lleguen efectivamente a la DLQ.
+  * Las colas de origen deben configurarse con el DLX y la routing key correspondientes para que los mensajes rechazados o fallidos lleguen efectivamente a la DLQ.
   * Cada servicio consumidor debe declarar o utilizar de forma coherente sus colas y argumentos de *dead-letter*.
+
 * **Inspección y reprocesamiento:**
   * Retener los mensajes con error en `dlq.mvp.events` para inspección; el reprocesamiento será manual y controlado.
+
 * **Exclusiones explícitas:**
   * Sin `TTL` escalonado.
   * Sin *sharding* de colas.

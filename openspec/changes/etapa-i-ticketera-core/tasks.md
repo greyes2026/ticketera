@@ -1,5 +1,11 @@
 # Tasks
 
+## 0. Esquemas Base y Estructura de Servicios
+
+- [x] 0.1 Generar la estructura base de los cuatro proyectos Spring Boot (puertos `8081` a `8084`) y sus archivos `application.yml`.
+- [x] 0.2 Generar las migraciones SQL iniciales para las cuatro bases PostgreSQL, tomando como referencia `contratos-v2.md`, `design.md` y `ADRs.md`, sin implementar todavía lógica de negocio.
+- [x] 0.3 Crear la migración V2 de `ms-eventos` para ampliar el esquema de gestión de eventos, incorporando participantes, asociaciones, zonas y asientos.
+
 ## 1. Identidad y acceso
 
 - [ ] 1.1 [P1 - CAMINO FELIZ] Implementar registro, normalización de correo y respuestas contractuales; verificar registro válido y correo duplicado con tests de API.
@@ -31,11 +37,6 @@
 
 ## 5. Integración del MVP
 
-- [ ] 5.1 [P1 - CAMINO FELIZ] Verificar el flujo completo entre identidad, eventos, ventas y bitácora mediante tests de integración acordados.
-- [ ] 5.2 [P1 - CAMINO FELIZ] Verificar los contratos HTTP y RabbitMQ principales con pruebas de unidad e integración del alcance definido.
+- [ ] 5.1 [P1 - CAMINO FELIZ] Preparar el entorno reproducible de integración con PostgreSQL y RabbitMQ mediante Docker Compose, aplicar las migraciones y cargar los datos y credenciales de prueba; incorporar las implementaciones de los cuatro microservicios y verificar el flujo completo, incluida la auditoría correlacionada y la persistencia central. Comprobar que el entorno pueda restablecerse para repetir las pruebas.
+- [ ] 5.2 [P1 - CAMINO FELIZ] Verificar los contratos HTTP y RabbitMQ principales con pruebas de unidad e integración del alcance definido, ejecutadas por cada integrante sobre sus microservicios y dependencias, y pruebas de integración multi-servicio para validar el flujo completo cuando estén disponibles las cuatro implementaciones. Comprobar la disponibilidad de la infraestructura requerida y la repetibilidad de las pruebas.
 - [ ] 5.3 [P1 - CAMINO FELIZ] Revisar que no existan implementaciones ni pruebas de devoluciones, colas masivas, recomendaciones o búsqueda avanzada en este cambio.
-
-## Bloqueos de implementación
-
-- **2.1:** Falta definir la normalización, comparación y reutilización de participantes mencionadas en el contrato.
-- **2.2 y 3.1:** Falta definir la topología de la DLQ de inicialización: exchange, tipo, routing key, cola y binding.

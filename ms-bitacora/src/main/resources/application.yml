@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: ms-bitacora
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ticketera_bitacora
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:ticketera}
+    password: ${RABBITMQ_PASSWORD:ticketera}
+    listener:
+      simple:
+        retry:
+          enabled: true
+          max-attempts: 3
+        acknowledge-mode: MANUAL
+
+server:
+  port: 8084
+  servlet:
+    context-path: /
+
+jwt:
+  public-key: ${JWT_PUBLIC_KEY:}
+
+logging:
+  level:
+    root: INFO
+    com.ticketera: DEBUG

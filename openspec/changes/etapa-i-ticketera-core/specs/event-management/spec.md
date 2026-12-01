@@ -57,3 +57,19 @@ El sistema SHALL despublicar un evento publicado solo después de confirmar el c
 #### Scenario: Garantía de publicación y enrutamiento
 - **WHEN** se publica un mensaje hacia RabbitMQ utilizando publisher confirms y la marca `mandatory`
 - **THEN** se verifica la aceptación del mensaje por el broker y se gestionan los mensajes devueltos cuando el mensaje no puede enrutarse a ninguna cola.
+
+### Requirement: Actualización parcial de la descripción del evento
+
+El sistema SHALL permitir que el propietario del evento o un Administrador actualice exclusivamente su descripción mediante `PATCH /api/v1/events/{eventId}/description`, incluso después de realizada la primera venta.
+
+La operación SHALL modificar únicamente el atributo `description`, sin alterar el estado de publicación del evento ni su oferta, zonas o precios asociados.
+
+#### Scenario: Actualización de descripción por el propietario o un Administrador
+
+- **WHEN** el propietario del evento o un Administrador solicita actualizar su descripción
+- **THEN** actualiza únicamente el atributo `description` y responde `200` con el identificador del evento y su estado actual
+
+#### Scenario: Actualización de descripción después de la primera venta
+
+- **WHEN** el propietario del evento o un Administrador actualiza la descripción de un evento que ya tiene ventas
+- **THEN** permite la actualización sin modificar el estado de publicación ni la oferta del evento
