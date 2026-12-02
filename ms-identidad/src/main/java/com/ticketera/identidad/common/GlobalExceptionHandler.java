@@ -5,6 +5,9 @@ import com.ticketera.identidad.auth.EmailAlreadyRegisteredException;
 import com.ticketera.identidad.auth.InvalidCredentialsException;
 import com.ticketera.identidad.auth.InvalidLoginRequestException;
 import com.ticketera.identidad.auth.InvalidRegistrationException;
+import com.ticketera.identidad.auth.InvalidUserRequestException;
+import com.ticketera.identidad.auth.UnknownRoleRouteException;
+import com.ticketera.identidad.auth.UserNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +26,21 @@ public class GlobalExceptionHandler {
             "Ya existe una cuenta registrada con ese correo electrónico.";
     static final String INVALID_CREDENTIALS = "INVALID_CREDENTIALS";
     static final String INVALID_CREDENTIALS_MESSAGE = "Correo electrónico o contraseña inválidos.";
+    static final String USER_NOT_FOUND = "USER_NOT_FOUND";
+    static final String USER_NOT_FOUND_MESSAGE = "Cliente no encontrado.";
+    static final String NOT_FOUND = "NOT_FOUND";
+    static final String NOT_FOUND_MESSAGE = "Recurso no encontrado.";
+
+    @ExceptionHandler(UserNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleUserNotFound(HttpServletRequest request) {
+        return error(HttpStatus.NOT_FOUND, USER_NOT_FOUND, USER_NOT_FOUND_MESSAGE, request);
+    }
+
+    /** Solo para las rutas de administración de roles con un rol distinto de EVENT_OWNER. */
+    @ExceptionHandler(UnknownRoleRouteException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnknownRoleRoute(HttpServletRequest request) {
+        return error(HttpStatus.NOT_FOUND, NOT_FOUND, NOT_FOUND_MESSAGE, request);
+    }
 
     @ExceptionHandler(EmailAlreadyRegisteredException.class)
     public ResponseEntity<ApiErrorResponse> handleEmailAlreadyRegistered(HttpServletRequest request) {
@@ -37,6 +55,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({
             InvalidRegistrationException.class,
             InvalidLoginRequestException.class,
+            InvalidUserRequestException.class,
             HttpMessageNotReadableException.class,
             HttpMediaTypeNotSupportedException.class
     })

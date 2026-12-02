@@ -14,7 +14,7 @@ import java.util.Base64;
 
 /**
  * Base de las pruebas de integración: un único PostgreSQL (Testcontainers) compartido
- * por todas las clases y una clave RSA generada en memoria para firmar JWT.
+ * por todas las clases y un par de claves RSA generado en memoria para firmar y validar JWT.
  * Ninguna clave privada se guarda en el repositorio.
  */
 @SpringBootTest
@@ -33,6 +33,7 @@ public abstract class AbstractIntegrationTest {
     @DynamicPropertySource
     static void jwtProperties(DynamicPropertyRegistry registry) {
         registry.add("jwt.private-key", () -> toPkcs8Pem(JWT_KEY_PAIR));
+        registry.add("jwt.public-key", () -> toX509Pem(JWT_KEY_PAIR));
     }
 
     protected static KeyPair generateRsaKeyPair() {
@@ -49,5 +50,11 @@ public abstract class AbstractIntegrationTest {
         String base64 = Base64.getMimeEncoder(64, "\n".getBytes())
                 .encodeToString(keyPair.getPrivate().getEncoded());
         return "-----BEGIN PRIVATE KEY-----\n" + base64 + "\n-----END PRIVATE KEY-----\n";
+    }
+
+    private static String toX509Pem(KeyPair keyPair) {
+        String base64 = Base64.getMimeEncoder(64, "\n".getBytes())
+                .encodeToString(keyPair.getPublic().getEncoded());
+        return "-----BEGIN PUBLIC KEY-----\n" + base64 + "\n-----END PUBLIC KEY-----\n";
     }
 }
