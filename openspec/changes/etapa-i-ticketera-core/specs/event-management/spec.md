@@ -90,6 +90,10 @@ El sistema SHALL iniciar publicaciones versionadas y correlacionar cada resultad
 - **THEN** no permite reintentar la misma versión
 - **AND** requiere volver a `BORRADOR`, corregir la configuración e iniciar una nueva publicación con una nueva versión
 
+#### Scenario: Garantía de publicación y enrutamiento
+- **WHEN** se publica un mensaje hacia RabbitMQ utilizando publisher confirms y la marca `mandatory`
+- **THEN** se verifica la aceptación del mensaje por el broker y se gestionan los mensajes devueltos cuando el mensaje no puede enrutarse a ninguna cola.
+
 ### Requirement: Consulta del estado de publicación
 
 El sistema SHALL permitir consultar el estado de publicación de un evento, incluyendo su versión de configuración y, cuando corresponda, el motivo del resultado.
@@ -141,9 +145,49 @@ El sistema SHALL despublicar un evento publicado solo después de confirmar el c
 - **WHEN** Entradas/Ventas informa ventas existentes
 - **THEN** conserva el evento `PUBLICADO` y responde `409 EVENT_HAS_SALES`
 
-#### Scenario: Garantía de publicación y enrutamiento
-- **WHEN** se publica un mensaje hacia RabbitMQ utilizando publisher confirms y la marca `mandatory`
-- **THEN** se verifica la aceptación del mensaje por el broker y se gestionan los mensajes devueltos cuando el mensaje no puede enrutarse a ninguna cola.
+#### Scenario: Evento en BORRADOR
+- **WHEN** el propietario o un Administrador solicita despublicar un evento que ya está en estado BORRADOR
+- **THEN** el sistema responde 200 OK con el estado BORRADOR
+- **AND** no solicita el cierre de ventas a Entradas/Ventas
+
+#### Scenario: Evento en ERROR_PUBLICACION
+- **WHEN** el propietario o un Administrador solicita despublicar un evento en estado ERROR_PUBLICACION
+- **THEN** el sistema lo devuelve a BORRADOR y responde 200 OK
+- **AND** no solicita el cierre de ventas a Entradas/Ventas
+- **AND** los resultados tardíos de la publicación anterior no producen efectos
+
+#### Scenario: Estado incompatible
+- **WHEN** el propietario o un Administrador solicita despublicar un evento en estado PENDIENTE_PUBLICACION o FINALIZADO
+- **THEN** el sistema responde 409 EVENT_STATE_CONFLICT
+- **AND** conserva el estado del evento
+
+#### Scenario: Cierre de ventas no confirmado
+- **WHEN** Entradas/Ventas no confirma el cierre o el resultado es incierto por un timeout
+- **THEN** el sistema responde 503 SALES_CLOSE_UNCONFIRMED
+- **AND** conserva el evento en estado PUBLICADO
+
+#### Scenario: Cierre confirmado pero persistencia local fallida
+- **WHEN** Entradas/Ventas confirma el cierre de ventas
+- **AND** Eventos no puede persistir localmente la transición a BORRADOR
+- **THEN** el sistema responde 500 INTERNAL_ERROR
+- **AND** conserva el evento en estado PUBLICADO
+
+#### Scenario: Recuperación explícita tras cierre confirmado
+- **GIVEN** Entradas/Ventas ya confirmó el cierre de ventas para la versión operativa del evento
+- **AND** Eventos no pudo persistir la transición local a BORRADOR
+- **WHEN** el propietario o un Administrador realiza una nueva solicitud explícita de despublicación
+- **THEN** Eventos repite la solicitud de cierre de forma idempotente
+- **AND** al recibir 200 CLOSED persiste el estado BORRADOR y responde 200 OK
+
+#### Scenario: Versión operativa incompatible
+- **WHEN** Entradas/Ventas responde 409 CONFIGURATION_VERSION_MISMATCH al solicitar el cierre de ventas
+- **THEN** Eventos responde 409 EVENT_CONFIGURATION_CONFLICT
+- **AND** conserva el evento en estado PUBLICADO
+
+#### Scenario: Evento inexistente en Entradas/Ventas
+- **WHEN** Entradas/Ventas responde 404 EVENT_NOT_FOUND al solicitar el cierre de ventas
+- **THEN** Eventos responde 404 EVENT_SALES_NOT_FOUND
+- **AND** conserva el evento en estado PUBLICADO
 
 ### Requirement: Actualización parcial de la descripción del evento
 
