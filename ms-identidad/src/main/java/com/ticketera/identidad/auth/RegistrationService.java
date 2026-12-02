@@ -4,9 +4,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Locale;
 
 @Service
 public class RegistrationService {
@@ -44,17 +42,8 @@ public class RegistrationService {
     }
 
     private String normalizeAndValidateEmail(String input) {
-        if (input == null) {
-            throw new InvalidRegistrationException();
-        }
-
-        String email = input.strip().toLowerCase(Locale.ROOT);
-        int atIndex = email.indexOf('@');
-        if (email.length() > 254
-                || atIndex <= 0
-                || atIndex != email.lastIndexOf('@')
-                || atIndex == email.length() - 1
-                || email.codePoints().anyMatch(Character::isWhitespace)) {
+        String email = CredentialRules.normalizeEmail(input);
+        if (email == null) {
             throw new InvalidRegistrationException();
         }
         return email;
@@ -63,7 +52,7 @@ public class RegistrationService {
     private String validatePassword(String password) {
         if (password == null
                 || password.codePointCount(0, password.length()) < 8
-                || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+                || CredentialRules.exceedsMaxPasswordBytes(password)) {
             throw new InvalidRegistrationException();
         }
         return password;

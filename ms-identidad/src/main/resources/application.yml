@@ -24,6 +24,8 @@ server:
 
 jwt:
   public-key: ${JWT_PUBLIC_KEY:}
+  # Clave privada RSA en PEM PKCS#8; se configura solo por entorno, nunca en el repositorio.
+  private-key: ${JWT_PRIVATE_KEY:}
 
 auth:
   initial-admin-email: ${INITIAL_ADMIN_EMAIL:}

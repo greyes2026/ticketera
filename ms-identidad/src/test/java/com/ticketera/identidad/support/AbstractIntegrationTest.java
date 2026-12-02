@@ -1,0 +1,53 @@
+package com.ticketera.identidad.support;
+
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
+
+/**
+ * Base de las pruebas de integración: un único PostgreSQL (Testcontainers) compartido
+ * por todas las clases y una clave RSA generada en memoria para firmar JWT.
+ * Ninguna clave privada se guarda en el repositorio.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+public abstract class AbstractIntegrationTest {
+
+    @ServiceConnection
+    protected static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    protected static final KeyPair JWT_KEY_PAIR = generateRsaKeyPair();
+
+    static {
+        POSTGRES.start();
+    }
+
+    @DynamicPropertySource
+    static void jwtProperties(DynamicPropertyRegistry registry) {
+        registry.add("jwt.private-key", () -> toPkcs8Pem(JWT_KEY_PAIR));
+    }
+
+    protected static KeyPair generateRsaKeyPair() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    private static String toPkcs8Pem(KeyPair keyPair) {
+        String base64 = Base64.getMimeEncoder(64, "\n".getBytes())
+                .encodeToString(keyPair.getPrivate().getEncoded());
+        return "-----BEGIN PRIVATE KEY-----\n" + base64 + "\n-----END PRIVATE KEY-----\n";
+    }
+}

@@ -16,15 +16,16 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        // Solo el POST de registro es público y está exento de CSRF; el resto sigue protegido.
-        RequestMatcher register = PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.POST, "/api/v1/auth/register");
+        // Solo los POST de registro y login son públicos y están exentos de CSRF; el resto sigue protegido.
+        PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
+        RequestMatcher register = paths.matcher(HttpMethod.POST, "/api/v1/auth/register");
+        RequestMatcher login = paths.matcher(HttpMethod.POST, "/api/v1/auth/login");
 
         http
-                .csrf(csrf -> csrf.ignoringRequestMatchers(register))
+                .csrf(csrf -> csrf.ignoringRequestMatchers(register, login))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(register).permitAll()
+                        .requestMatchers(register, login).permitAll()
                         .anyRequest().authenticated());
         return http.build();
     }

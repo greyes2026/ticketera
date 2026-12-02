@@ -2,6 +2,8 @@ package com.ticketera.identidad.common;
 
 import com.ticketera.identidad.auth.ApiErrorResponse;
 import com.ticketera.identidad.auth.EmailAlreadyRegisteredException;
+import com.ticketera.identidad.auth.InvalidCredentialsException;
+import com.ticketera.identidad.auth.InvalidLoginRequestException;
 import com.ticketera.identidad.auth.InvalidRegistrationException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -19,14 +21,22 @@ public class GlobalExceptionHandler {
     static final String EMAIL_ALREADY_REGISTERED = "EMAIL_ALREADY_REGISTERED";
     static final String EMAIL_ALREADY_REGISTERED_MESSAGE =
             "Ya existe una cuenta registrada con ese correo electrónico.";
+    static final String INVALID_CREDENTIALS = "INVALID_CREDENTIALS";
+    static final String INVALID_CREDENTIALS_MESSAGE = "Correo electrónico o contraseña inválidos.";
 
     @ExceptionHandler(EmailAlreadyRegisteredException.class)
     public ResponseEntity<ApiErrorResponse> handleEmailAlreadyRegistered(HttpServletRequest request) {
         return error(HttpStatus.CONFLICT, EMAIL_ALREADY_REGISTERED, EMAIL_ALREADY_REGISTERED_MESSAGE, request);
     }
 
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidCredentials(HttpServletRequest request) {
+        return error(HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS, INVALID_CREDENTIALS_MESSAGE, request);
+    }
+
     @ExceptionHandler({
             InvalidRegistrationException.class,
+            InvalidLoginRequestException.class,
             HttpMessageNotReadableException.class,
             HttpMediaTypeNotSupportedException.class
     })
