@@ -3,6 +3,7 @@ package com.ticketera.identidad.support;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -19,12 +20,18 @@ import java.util.Base64;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+// Desde la 1.4 Identidad no inicia sin Administrador ni variables INITIAL_ADMIN_* para aprovisionarlo.
+@ContextConfiguration(initializers = TestEnvironmentVariables.class)
 public abstract class AbstractIntegrationTest {
 
     @ServiceConnection
     protected static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
     protected static final KeyPair JWT_KEY_PAIR = generateRsaKeyPair();
+
+    /** Administrador inicial del contexto compartido; la contraseña se genera en memoria. */
+    static final String TEST_ADMIN_EMAIL = "admin-inicial-pruebas@example.test";
+    static final String TEST_ADMIN_PASSWORD = "Pruebas-" + java.util.UUID.randomUUID();
 
     static {
         POSTGRES.start();
@@ -46,13 +53,13 @@ public abstract class AbstractIntegrationTest {
         }
     }
 
-    private static String toPkcs8Pem(KeyPair keyPair) {
+    static String toPkcs8Pem(KeyPair keyPair) {
         String base64 = Base64.getMimeEncoder(64, "\n".getBytes())
                 .encodeToString(keyPair.getPrivate().getEncoded());
         return "-----BEGIN PRIVATE KEY-----\n" + base64 + "\n-----END PRIVATE KEY-----\n";
     }
 
-    private static String toX509Pem(KeyPair keyPair) {
+    static String toX509Pem(KeyPair keyPair) {
         String base64 = Base64.getMimeEncoder(64, "\n".getBytes())
                 .encodeToString(keyPair.getPublic().getEncoded());
         return "-----BEGIN PUBLIC KEY-----\n" + base64 + "\n-----END PUBLIC KEY-----\n";
