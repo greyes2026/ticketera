@@ -4,9 +4,12 @@ import com.ticketera.eventos.config.JwtTokenProvider;
 import com.ticketera.eventos.dto.ErrorResponse;
 import com.ticketera.eventos.dto.PublicationAcceptedResponse;
 import com.ticketera.eventos.dto.PublicationStatusResponse;
+import com.ticketera.eventos.dto.SalesCloseResponse;
 import com.ticketera.eventos.exception.EventNotFoundException;
 import com.ticketera.eventos.exception.EventStateConflictException;
+import com.ticketera.eventos.exception.SalesCloseException;
 import com.ticketera.eventos.service.EventPublicationService;
+import com.ticketera.eventos.service.UnpublicationService;
 import io.jsonwebtoken.JwtException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @RestController
@@ -25,12 +29,15 @@ import java.util.UUID;
 public class PublicationController {
 
     private final EventPublicationService publicationService;
+    private final UnpublicationService unpublicationService;
     private final JwtTokenProvider jwtTokenProvider;
 
     public PublicationController(
             EventPublicationService publicationService,
+            UnpublicationService unpublicationService,
             JwtTokenProvider jwtTokenProvider) {
         this.publicationService = publicationService;
+        this.unpublicationService = unpublicationService;
         this.jwtTokenProvider = jwtTokenProvider;
     }
 
@@ -95,6 +102,103 @@ public class PublicationController {
         } catch (EventNotFoundException e) {
             return notFound(correlationId);
         }
+    }
+
+    @PostMapping("/unpublication")
+    public ResponseEntity<?> unpublish(
+            @PathVariable String eventId,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        String correlationId = UUID.randomUUID().toString();
+        AuthenticatedUser user = authenticate(authorization);
+        if (user == null) {
+            return unauthorized(correlationId);
+        }
+
+        try {
+            unpublicationService.prepareUnpublication(eventId, user.userId(), user.roles());
+
+            String status = getEventStatus(eventId, user.userId(), user.roles());
+
+            if ("BORRADOR".equals(status)) {
+                return ResponseEntity.ok(new ErrorResponse("OK", "Evento ya estaba en BORRADOR", correlationId));
+            }
+
+            if ("ERROR_PUBLICACION".equals(status)) {
+                unpublicationService.unpublishFromError(eventId, user.userId(), user.roles());
+                return ResponseEntity.ok(new ErrorResponse("OK", "Evento despublicado desde ERROR_PUBLICACION", correlationId));
+            }
+
+            if ("PUBLICADO".equals(status)) {
+                Integer configurationVersion = getEventConfigurationVersion(eventId, user.userId(), user.roles());
+
+                SalesCloseResponse salesResponse = unpublicationService.callSalesClose(eventId, configurationVersion, authorization);
+
+                validateSalesResponse(salesResponse, eventId, configurationVersion);
+
+                unpublicationService.persistUnpublication(eventId, user.userId(), user.roles(), "PUBLICADO", configurationVersion);
+
+                return ResponseEntity.ok(new ErrorResponse("OK", "Evento despublicado exitosamente", correlationId));
+            }
+
+            return conflict(correlationId, "El evento no puede ser despublicado desde estado " + status);
+
+        } catch (EventNotFoundException e) {
+            return notFound(correlationId);
+        } catch (EventStateConflictException e) {
+            return conflict(correlationId, e.getMessage());
+        } catch (SalesCloseException e) {
+            return handleSalesCloseException(e, correlationId);
+        } catch (Exception e) {
+            return internalError(correlationId, e.getMessage());
+        }
+    }
+
+    private String getEventStatus(String eventId, String userId, List<String> roles) {
+        return publicationService.getStatus(eventId, userId, roles).status();
+    }
+
+    private Integer getEventConfigurationVersion(String eventId, String userId, List<String> roles) {
+        return publicationService.getStatus(eventId, userId, roles).configurationVersion();
+    }
+
+    private void validateSalesResponse(SalesCloseResponse response, String eventId, Integer expectedVersion) {
+        if (response == null || !"CLOSED".equals(response.status())) {
+            throw new SalesCloseException(
+                    "SALES_CLOSE_UNCONFIRMED",
+                    "Respuesta de Ventas inválida: status no es CLOSED");
+        }
+        if (!Objects.equals(response.eventId(), eventId)) {
+            throw new SalesCloseException(
+                    "SALES_CLOSE_UNCONFIRMED",
+                    "Respuesta de Ventas inválida: eventId no coincide");
+        }
+        if (!Objects.equals(response.configurationVersion(), expectedVersion)) {
+            throw new SalesCloseException(
+                    "SALES_CLOSE_UNCONFIRMED",
+                    "Respuesta de Ventas inválida: configurationVersion no coincide");
+        }
+    }
+
+    private ResponseEntity<ErrorResponse> handleSalesCloseException(SalesCloseException e, String correlationId) {
+        return switch (e.getCode()) {
+            case "EVENT_HAS_SALES" -> ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(new ErrorResponse("EVENT_HAS_SALES", e.getMessage(), correlationId));
+            case "EVENT_STATE_CONFLICT" -> ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(new ErrorResponse("EVENT_STATE_CONFLICT", e.getMessage(), correlationId));
+            case "EVENT_CONFIGURATION_CONFLICT" -> ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(new ErrorResponse("EVENT_CONFIGURATION_CONFLICT", e.getMessage(), correlationId));
+            case "EVENT_SALES_NOT_FOUND" -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ErrorResponse("EVENT_SALES_NOT_FOUND", e.getMessage(), correlationId));
+            case "SALES_CLOSE_UNCONFIRMED" -> ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(new ErrorResponse("SALES_CLOSE_UNCONFIRMED", e.getMessage(), correlationId));
+            default -> ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(new ErrorResponse("SALES_CLOSE_UNCONFIRMED", e.getMessage(), correlationId));
+        };
+    }
+
+    private ResponseEntity<ErrorResponse> internalError(String correlationId, String message) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ErrorResponse("INTERNAL_ERROR", message, correlationId));
     }
 
     private AuthenticatedUser authenticate(String authorization) {
