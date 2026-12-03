@@ -118,6 +118,27 @@ public class EventService {
         
         return new EventResponse(event.getEventId(), event.getStatus());
     }
+
+    @Transactional
+    public EventResponse updateDescription(String eventId, String description, String userId, List<String> roles) {
+        if (description == null || description.isBlank()) {
+            throw new InvalidRequestException("Solicitud inválida.");
+        }
+
+        Event event = eventRepository.findByEventIdForUpdate(eventId)
+                .orElseThrow(() -> new EventNotFoundException("Evento no encontrado."));
+        if (!roles.contains("ADMINISTRADOR") && !Objects.equals(event.getOwnerId(), userId)) {
+            throw new EventNotFoundException("Evento no encontrado.");
+        }
+        if (!List.of("BORRADOR", "PUBLICADO", "ERROR_PUBLICACION").contains(event.getStatus())) {
+            throw new EventStateConflictException("No se puede actualizar la descripción del evento en su estado actual.");
+        }
+
+        if (eventRepository.updateDescription(eventId, description, OffsetDateTime.now()) != 1) {
+            throw new IllegalStateException("No se pudo actualizar la descripción del evento.");
+        }
+        return new EventResponse(event.getEventId(), event.getStatus());
+    }
     
     @Transactional(readOnly = true)
     public EventResponse getEventDetail(String eventId, String userId, List<String> roles) {

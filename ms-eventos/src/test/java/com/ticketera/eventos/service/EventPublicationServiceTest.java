@@ -18,6 +18,8 @@ import com.ticketera.eventos.persistence.OutboxRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -332,6 +334,44 @@ class EventPublicationServiceTest {
 
         assertThrows(EventNotFoundException.class,
                 () -> service.getStatus("evt-1", "other-user", List.of("EVENT_OWNER")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PENDIENTE_PUBLICACION", "PUBLICADO"})
+    void statusReturnsCurrentVersionForPendingAndPublishedEvents(String status) {
+        when(eventRepository.findByEventId("evt-1")).thenReturn(Optional.of(event(status, 2)));
+        PublicationStatusResponse response =
+                service.getStatus("evt-1", "owner-1", List.of("EVENT_OWNER"));
+        assertEquals(status, response.status());
+        assertEquals(2, response.configurationVersion());
+        assertNull(response.reason());
+        assertNull(response.message());
+        verifyNoInteractions(publicationRepository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PUBLICATION_UNCONFIRMED", "PROCESSING_ERROR"})
+    void statusReturnsLatestFailureReason(String reason) {
+        EventPublication failure = publication(3, EventPublication.TECHNICAL_ERROR, "att-1");
+        failure.setReason(reason);
+        failure.setMessage("Error de publicación");
+        when(eventRepository.findByEventId("evt-1")).thenReturn(Optional.of(event("ERROR_PUBLICACION", 1)));
+        when(publicationRepository.findByEventIdAndConfigurationVersionOrderByCreatedAtDesc("evt-1", 1))
+                .thenReturn(List.of(failure));
+
+        PublicationStatusResponse response =
+                service.getStatus("evt-1", "admin-1", List.of("ADMINISTRADOR"));
+        assertEquals("ERROR_PUBLICACION", response.status());
+        assertEquals(1, response.configurationVersion());
+        assertEquals(reason, response.reason());
+        assertEquals("Error de publicación", response.message());
+    }
+
+    @Test
+    void nonexistentEventStatusIsNotFound() {
+        when(eventRepository.findByEventId("missing")).thenReturn(Optional.empty());
+        assertThrows(EventNotFoundException.class,
+                () -> service.getStatus("missing", "owner-1", List.of("EVENT_OWNER")));
     }
 
     private void mockCurrentPublication(Event event, EventPublication publication) {
