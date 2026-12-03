@@ -49,6 +49,15 @@ audit:
     queue: audit.audit.ack
     listener:
       enabled: true
+  # Consumidor central de audit.events (tarea 4.3), con su propio contenedor. Valores iniciales del MVP, no
+  # fijados por el contrato. Si falla la persistencia, espera y devuelve el mensaje a la cola: la espera empieza
+  # en initial-interval y se duplica mientras las fallas continúen, hasta max-interval.
+  consumer:
+    enabled: true
+    ack-confirm-timeout: 5s
+    retry:
+      initial-interval: 1s
+      max-interval: 30s
 
 server:
   port: 8084
