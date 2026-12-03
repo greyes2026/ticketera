@@ -46,7 +46,6 @@ class AuditRelaySchedulingTest extends AbstractIntegrationTest {
 
     static {
         RABBIT.start();
-        AuditTestTopology.declare(RABBIT);
     }
 
     @Autowired

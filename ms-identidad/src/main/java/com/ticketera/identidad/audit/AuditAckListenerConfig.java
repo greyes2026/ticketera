@@ -11,8 +11,8 @@ import org.springframework.context.annotation.Configuration;
  * <ul>
  *   <li>confirma cada mensaje al terminar el método y nunca lo reencola, para evitar bucles si la base falla
  *       (el evento queda pendiente y el próximo reenvío genera otro ACK);</li>
- *   <li>tolera que la cola todavía no exista y reintenta la conexión, porque quién aprovisiona la topología
- *       sigue sin decidirse.</li>
+ *   <li>tolera que la cola todavía no exista (por ejemplo, si el broker no estaba disponible al arrancar) y
+ *       reintenta; la cola la declara {@link AuditTopologyConfig}.</li>
  * </ul>
  */
 @Configuration

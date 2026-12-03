@@ -36,9 +36,9 @@ spring:
         acknowledge-mode: MANUAL
 
 # Replicación de la outbox de auditoría de Bitácora como servicio emisor (tarea 4.2). Valores iniciales del MVP,
-# no fijados por el contrato. Una sola instancia. La topología (ticketera.audit, ticketera.audit.ack y la cola de
-# ACK) no se declara aquí: quién la aprovisiona sigue pendiente. El listener de ACK usa su propio contenedor, así
-# que no lo afecta la configuración de spring.rabbitmq.listener de arriba.
+# no fijados por el contrato. Una sola instancia. La topología (ticketera.audit, audit.events, ticketera.audit.ack
+# y la cola de ACK de este servicio) la declara AuditTopologyConfig al conectarse al broker. El listener de ACK usa
+# su propio contenedor, así que no lo afecta la configuración de spring.rabbitmq.listener de arriba.
 audit:
   relay:
     enabled: true

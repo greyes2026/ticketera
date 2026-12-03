@@ -30,8 +30,8 @@ spring:
     connection-timeout: 2s
 
 # Replicación de la outbox de auditoría (tarea 4.2, lado emisor). Valores iniciales del MVP, no fijados por el
-# contrato. Una sola instancia por servicio. La topología (ticketera.audit, ticketera.audit.ack y la cola de ACK)
-# no se declara aquí: quién la aprovisiona sigue pendiente.
+# contrato. Una sola instancia por servicio. La topología (ticketera.audit, audit.events, ticketera.audit.ack y la
+# cola de ACK de este servicio) la declara AuditTopologyConfig al conectarse al broker.
 audit:
   relay:
     enabled: true

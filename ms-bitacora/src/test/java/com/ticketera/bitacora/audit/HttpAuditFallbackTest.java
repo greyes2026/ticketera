@@ -42,8 +42,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /**
  * Tarea 4.1 en Bitácora: respaldo de publicación directa con confirmación cuando falla la outbox local, 503 sin
  * autenticar si INICIADA no puede registrarse, y conservación de la respuesta si falla CIERRE.
- * <p>La topología ({@code ticketera.audit} → {@code audit.events}) la declara la prueba: quién la aprovisiona
- * fuera de las pruebas es una decisión pendiente.
+ * <p>La prueba vuelve a declarar {@code ticketera.audit} → {@code audit.events} (con los mismos argumentos que
+ * {@link AuditTopologyConfig}) para restaurar la ruta que algunos casos eliminan.
  */
 @ExtendWith(OutputCaptureExtension.class)
 @Import(RequestProbe.class)

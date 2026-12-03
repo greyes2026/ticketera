@@ -118,7 +118,8 @@ class HttpAuditFallbackTest extends AbstractIntegrationTest {
         createUser(CLIENT_EMAIL, "CLIENTE");
         adminToken = TestJwt.valid(adminId, "ADMINISTRADOR");
 
-        // Topología de auditoría de contratos-v2.md (sección 3), declarada por la prueba.
+        // Ruta de auditoría (contratos-v2.md, sección 3), redeclarada con los mismos argumentos que
+        // AuditTopologyConfig para restaurarla después de los casos que la eliminan.
         rabbitAdmin = new RabbitAdmin(connectionFactory);
         DirectExchange exchange = new DirectExchange(AuditDirectPublisher.EXCHANGE, true, false);
         Queue queue = new Queue(QUEUE, true);

@@ -66,7 +66,6 @@ class AuditOutboxReplicationTest extends AbstractIntegrationTest {
 
     static {
         RABBIT.start();
-        AuditTestTopology.declare(RABBIT);
     }
 
     @MockitoSpyBean
