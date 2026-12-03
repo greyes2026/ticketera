@@ -21,6 +21,13 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:ticketera}
     password: ${RABBITMQ_PASSWORD:ticketera}
+    # Publicación directa de auditoría (respaldo de la outbox): confirmación del broker y
+    # devolución de mensajes sin ruta, según contratos-v2.md (Confirmación de publicaciones RabbitMQ).
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    connection-timeout: 2s
     listener:
       simple:
         retry:

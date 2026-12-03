@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketera.identidad.security.ApiAccessDeniedHandler;
 import com.ticketera.identidad.security.ApiAuthenticationEntryPoint;
 import com.ticketera.identidad.security.JwtAuthenticationFilter;
+import com.ticketera.identidad.security.PublicEndpoints;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -28,10 +29,12 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, PublicKey jwtPublicKey,
-                                                   ObjectMapper objectMapper) throws Exception {
+                                                   ObjectMapper objectMapper,
+                                                   PublicEndpoints publicEndpoints) throws Exception {
         PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
-        RequestMatcher register = paths.matcher(HttpMethod.POST, "/api/v1/auth/register");
-        RequestMatcher login = paths.matcher(HttpMethod.POST, "/api/v1/auth/login");
+        // Rutas públicas compartidas con la auditoría (authenticationResult = NOT_REQUIRED).
+        RequestMatcher register = publicEndpoints.register();
+        RequestMatcher login = publicEndpoints.login();
         RequestMatcher users = paths.matcher("/api/v1/users/**");
         // Únicos cambios de estado exentos de CSRF fuera de registro y login: PUT y DELETE de roles,
         // que solo se autentican con Bearer (sin sesión ni cookies).

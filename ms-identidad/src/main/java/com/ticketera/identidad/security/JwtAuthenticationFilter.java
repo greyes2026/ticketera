@@ -64,6 +64,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContext context = SecurityContextHolder.createEmptyContext();
                 context.setAuthentication(authentication);
                 SecurityContextHolder.setContext(context);
+                // Para el CIERRE de auditoría (userId y roles), que se registra fuera de la cadena de seguridad.
+                new AuthenticatedRequestUser(String.valueOf(authentication.getPrincipal()),
+                        authentication.getAuthorities().stream()
+                                .map(authority -> authority.getAuthority().substring("ROLE_".length()))
+                                .toList())
+                        .storeIn(request);
             });
         }
         chain.doFilter(request, response);
