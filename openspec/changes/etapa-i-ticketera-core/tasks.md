@@ -19,6 +19,7 @@
 - [ ] 2.2 [P1 - CAMINO FELIZ] Implementar estado de publicación, versiones, intentos y reintentos asíncronos; verificar éxito, rechazo permanente y resultado tardío con tests.
 - [ ] 2.3 [P2 - COMPLEMENTO] Implementar despublicación y coordinación HTTP con cierre de ventas; verificar confirmación, ventas existentes, timeout y recuperación explícita.
 - [ ] 2.4 [P1 - CAMINO FELIZ] Implementar consulta de estado y cambios de descripción; verificar que los estados acordados y las respuestas se preservan.
+- [ ] 2.5 [P1 - CAMINO FELIZ] Implementar la auditoría HTTP de Eventos como emisor (`service: events`) según `contratos-v2.md`, sección 3: generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP, outbox local con publicación directa de respaldo, replicación asíncrona a RabbitMQ y ACK de aplicación de Bitácora en `events.audit.ack`; en la ruta interna `GET /api/v1/internal/events/{eventId}/existence`, registrar `parentCorrelationId` solo con `X-Service-Token` válido, y enviar `X-Parent-Correlation-Id` en las llamadas internas a Entradas/Ventas. Verificar correlación, campos contractuales, publisher confirm, ACK, reintento por duplicado y el padre validado.
 
 ## 3. Inventario y compras
 
@@ -27,12 +28,15 @@
 - [ ] 3.3 [P1 - CAMINO FELIZ] Implementar cierre de ventas coordinado y compra íntegra; verificar numerados, no numerados, versiones y selección parcial.
 - [ ] 3.4 [P1 - CAMINO FELIZ] Implementar idempotencia por Cliente y clave de operación; verificar repeticiones, resultados originales y reutilización con contenido distinto.
 - [ ] 3.5 [P2 - COMPLEMENTO] Implementar el simulador de pago determinista y la respuesta `422`; verificar que ningún rechazo modifica inventario ni crea tickets.
+- [ ] 3.6 [P1 - CAMINO FELIZ] Implementar la auditoría HTTP de Entradas/Ventas como emisor (`service: sales`) según `contratos-v2.md`, sección 3: generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP, outbox local con publicación directa de respaldo, replicación asíncrona a RabbitMQ y ACK de aplicación de Bitácora en `sales.audit.ack`; en la ruta interna `POST /api/v1/internal/events/{eventId}/sales-close`, registrar `parentCorrelationId` solo con `X-Service-Token` válido, y enviar `X-Parent-Correlation-Id` en las llamadas internas a Eventos. Verificar correlación, campos contractuales, publisher confirm, ACK, reintento por duplicado y el padre validado.
 
 ## 4. Bitácora y auditoría
 
-- [ ] 4.1 [P1 - CAMINO FELIZ] Implementar generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP; verificar correlación y campos contractuales.
-- [ ] 4.2 [P1 - CAMINO FELIZ] Implementar outbox local y replicación asíncrona a RabbitMQ; verificar publisher confirm, ACK y reintento por duplicado.
-- [ ] 4.3 [P1 - CAMINO FELIZ] Implementar persistencia central deduplicada y consulta administrativa paginada; verificar filtros, orden descendente y metadatos.
+> Alcance: las tareas 4.1 y 4.2 cubren Identidad (`service: identity`) y Bitácora (`service: audit`) como emisores. La sección 3 de `contratos-v2.md` sigue aplicando a todos los emisores; la auditoría de Eventos y de Entradas/Ventas queda pendiente en las tareas 2.5 y 3.6. La tarea 5.1 verifica el circuito entre servicios reales y no sustituye esas implementaciones.
+
+- [x] 4.1 [P1 - CAMINO FELIZ] Implementar generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP de Identidad y Bitácora; verificar correlación y campos contractuales.
+- [ ] 4.2 [P1 - CAMINO FELIZ] Implementar outbox local y replicación asíncrona a RabbitMQ en Identidad y Bitácora; verificar publisher confirm, ACK y reintento por duplicado.
+- [x] 4.3 [P1 - CAMINO FELIZ] Implementar persistencia central deduplicada y consulta administrativa paginada; verificar filtros, orden descendente y metadatos.
 - [ ] 4.4 [P2 - COMPLEMENTO] Implementar identificación de cierres incompletos sin alterar la respuesta funcional; verificar el comportamiento mediante tests de integración.
 
 ## 5. Integración del MVP
