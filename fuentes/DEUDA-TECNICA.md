@@ -31,3 +31,28 @@ No modifica el contrato de publicación ni las reglas funcionales acordadas para
 Incorporar un mecanismo de vencimiento de los envíos pendientes y recuperación controlada, contemplando la posibilidad de que RabbitMQ haya recibido el mensaje aunque su confirmación no haya llegado al servicio.
 
 La evolución deberá preservar la deduplicación y la idempotencia del procesamiento.
+
+---
+
+## Pruebas de integración con PostgreSQL real
+
+- **Componente:** `ms-eventos`.
+- **Estado:** pendiente de validación.
+- **Origen:** pruebas realizadas durante la implementación centradas en pruebas unitarias y de regresión.
+
+### Descripción
+
+Queda pendiente ejecutar pruebas de integración utilizando una instancia real de PostgreSQL.
+
+### Validaciones pendientes
+
+- Verificar la persistencia y recuperación de los datos.
+- Verificar el comportamiento de las transacciones.
+- Validar las consultas y operaciones de acceso a datos.
+- Comprobar la ejecución de las migraciones sobre PostgreSQL.
+
+### Impacto y alcance
+
+La suite de pruebas existente no sustituye esta validación con el motor de BD utilizado por el servicio.
+
+La verificación deberá realizarse como parte de las pruebas transversales de integración de la Primera Entrega.
