@@ -109,7 +109,7 @@ class HttpAuditFallbackTest extends AbstractIntegrationTest {
         rabbitAdmin.deleteExchange(AuditDirectPublisher.EXCHANGE);
 
         long start = System.nanoTime();
-        MvcResult result = mockMvc.perform(get("/api/v1/audit-logs")
+        MvcResult result = mockMvc.perform(get("/api/v1/admin/audit-logs")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + FAKE_TOKEN)).andReturn();
         long elapsedMs = (System.nanoTime() - start) / 1_000_000;
 
@@ -125,8 +125,8 @@ class HttpAuditFallbackTest extends AbstractIntegrationTest {
         failOutboxFor(AuditEvents.CLOSED);
         rabbitAdmin.deleteExchange(AuditDirectPublisher.EXCHANGE);
 
-        mockMvc.perform(get("/api/v1/audit-logs")).andExpect(
-                org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/audit-logs")).andExpect(
+                org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
 
         assertThat(rows()).extracting(Row::eventType).containsExactly("INICIADA");
         assertThat(output.getAll()).contains("se conserva la respuesta");
@@ -137,8 +137,8 @@ class HttpAuditFallbackTest extends AbstractIntegrationTest {
         // Sin espías: la tabla no existe y JdbcTemplate lanza la excepción real de Spring.
         jdbcTemplate.execute("ALTER TABLE audit_outbox RENAME TO audit_outbox_fuera_de_servicio");
         try {
-            mockMvc.perform(get("/api/v1/audit-logs")).andExpect(
-                    org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+            mockMvc.perform(get("/api/v1/admin/audit-logs")).andExpect(
+                    org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
         } finally {
             jdbcTemplate.execute("ALTER TABLE audit_outbox_fuera_de_servicio RENAME TO audit_outbox");
         }
@@ -159,7 +159,7 @@ class HttpAuditFallbackTest extends AbstractIntegrationTest {
         assertThat(startedEvent.get("eventType").asText()).isEqualTo("INICIADA");
         assertThat(closedEvent.get("eventType").asText()).isEqualTo("CIERRE");
         assertThat(closedEvent.get("correlationId").asText()).isEqualTo(startedEvent.get("correlationId").asText());
-        assertThat(closedEvent.get("httpStatus").asInt()).isEqualTo(403);
+        assertThat(closedEvent.get("httpStatus").asInt()).isEqualTo(401);
     }
 
     @Test
@@ -168,7 +168,7 @@ class HttpAuditFallbackTest extends AbstractIntegrationTest {
         jdbcTemplate.execute("ALTER TABLE audit_outbox RENAME TO audit_outbox_fuera_de_servicio");
         MvcResult result;
         try {
-            result = mockMvc.perform(get("/api/v1/audit-logs")).andReturn();
+            result = mockMvc.perform(get("/api/v1/admin/audit-logs")).andReturn();
         } finally {
             jdbcTemplate.execute("ALTER TABLE audit_outbox_fuera_de_servicio RENAME TO audit_outbox");
         }
@@ -182,12 +182,12 @@ class HttpAuditFallbackTest extends AbstractIntegrationTest {
     void siFallaLaOutboxDeInicioSePublicaDirectoYLaSolicitudContinua() throws Exception {
         failOutboxFor(AuditEvents.STARTED);
 
-        mockMvc.perform(get("/api/v1/audit-logs?page=1")).andReturn();
+        mockMvc.perform(get("/api/v1/admin/audit-logs?page=1")).andReturn();
 
         JsonNode published = receive();
         assertThat(published.get("eventType").asText()).isEqualTo("INICIADA");
         assertThat(published.get("service").asText()).isEqualTo("audit");
-        assertThat(published.get("path").asText()).isEqualTo("/api/v1/audit-logs");
+        assertThat(published.get("path").asText()).isEqualTo("/api/v1/admin/audit-logs");
         assertThat(RequestProbe.REACHED.get()).as("la solicitud continúa").isEqualTo(1);
 
         List<Row> rows = rows();
@@ -202,7 +202,7 @@ class HttpAuditFallbackTest extends AbstractIntegrationTest {
         failOutboxFor(AuditEvents.STARTED);
         rabbitAdmin.removeBinding(BINDING);
 
-        MvcResult result = mockMvc.perform(get("/api/v1/audit-logs")
+        MvcResult result = mockMvc.perform(get("/api/v1/admin/audit-logs")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + FAKE_TOKEN)).andReturn();
 
         assertServiceUnavailable(result);
@@ -216,7 +216,7 @@ class HttpAuditFallbackTest extends AbstractIntegrationTest {
         doThrow(new IllegalStateException("serialización fallida (simulado)"))
                 .when(auditEvents).started(anyString(), any(), anyString(), anyString());
 
-        assertServiceUnavailable(mockMvc.perform(get("/api/v1/audit-logs")).andReturn());
+        assertServiceUnavailable(mockMvc.perform(get("/api/v1/admin/audit-logs")).andReturn());
 
         assertThat(RequestProbe.REACHED.get()).isZero();
         assertThat(rows()).isEmpty();
@@ -228,14 +228,14 @@ class HttpAuditFallbackTest extends AbstractIntegrationTest {
     void siFallaLaOutboxDeCierreSePublicaDirecto() throws Exception {
         failOutboxFor(AuditEvents.CLOSED);
 
-        mockMvc.perform(get("/api/v1/audit-logs")).andReturn();
+        mockMvc.perform(get("/api/v1/admin/audit-logs")).andReturn();
 
         List<Row> rows = rows();
         assertThat(rows).extracting(Row::eventType).containsExactly("INICIADA");
         JsonNode published = receive();
         assertThat(published.get("eventType").asText()).isEqualTo("CIERRE");
         assertThat(published.get("correlationId").asText()).isEqualTo(rows.get(0).correlationId());
-        assertThat(published.get("httpStatus").asInt()).isEqualTo(403);
+        assertThat(published.get("httpStatus").asInt()).isEqualTo(401);
     }
 
     @Test
@@ -243,8 +243,8 @@ class HttpAuditFallbackTest extends AbstractIntegrationTest {
         failOutboxFor(AuditEvents.CLOSED);
         rabbitAdmin.removeBinding(BINDING);
 
-        mockMvc.perform(get("/api/v1/audit-logs")).andExpect(
-                org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/audit-logs")).andExpect(
+                org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
 
         assertThat(rows()).extracting(Row::eventType).containsExactly("INICIADA");
         assertThat(output.getAll()).contains("se conserva la respuesta");

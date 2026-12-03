@@ -326,7 +326,7 @@ class AuditOutboxReplicationTest extends AbstractIntegrationTest {
     private String pending(String eventType) {
         String correlationId = UUID.randomUUID().toString();
         String payload = "INICIADA".equals(eventType)
-                ? events.started(correlationId, Instant.now(), "GET", "/api/v1/audit-logs")
+                ? events.started(correlationId, Instant.now(), "GET", "/api/v1/admin/audit-logs")
                 : events.closed(correlationId, Instant.now(), null, null, AuditEvents.UNAUTHENTICATED, 401, 3);
         writer.insert(correlationId, eventType, payload);
         return correlationId;

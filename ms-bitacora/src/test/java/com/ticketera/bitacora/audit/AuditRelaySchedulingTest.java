@@ -71,7 +71,7 @@ class AuditRelaySchedulingTest extends AbstractIntegrationTest {
 
     @Test
     void unaSolicitudHttpSeReplicaSolaYSeCentralizaConElAck() throws Exception {
-        mockMvc.perform(get("/api/v1/audit-logs")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/audit-logs")).andExpect(status().isUnauthorized());
 
         List<Message> published = new ArrayList<>();
         await().atMost(Duration.ofSeconds(10)).until(() -> {

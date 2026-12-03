@@ -109,7 +109,7 @@ class AuditTopologyDeclarationTest extends AbstractIntegrationTest {
             return result;
         }).when(publisher).publish(anyString(), anyString(), anyString());
 
-        mockMvc.perform(get("/api/v1/audit-logs")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/audit-logs")).andExpect(status().isUnauthorized());
         assertThat(pendingTypes()).containsExactlyInAnyOrder("INICIADA", "CIERRE");
 
         assertThat(relay.relayDue()).isEqualTo(2);

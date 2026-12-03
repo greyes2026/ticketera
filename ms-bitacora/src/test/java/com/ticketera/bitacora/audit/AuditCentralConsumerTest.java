@@ -338,7 +338,7 @@ class AuditCentralConsumerTest extends AbstractIntegrationTest {
             return result;
         }).when(ackPublisher).publish(anyString(), anyString(), anyString());
 
-        mockMvc.perform(get("/api/v1/audit-logs")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/audit-logs")).andExpect(status().isUnauthorized());
         String correlationId = jdbcTemplate.queryForObject(
                 "SELECT DISTINCT correlation_id FROM audit_outbox", String.class);
         assertThat(pendingTypes(correlationId)).containsExactlyInAnyOrder("INICIADA", "CIERRE");
