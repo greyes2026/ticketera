@@ -17,11 +17,11 @@ import java.util.Base64;
  * claves RSA generado en memoria para firmar y validar JWT (Bitácora no inicia sin {@code JWT_PUBLIC_KEY}).
  * Ninguna clave privada se guarda en el repositorio.
  */
-// El retransmisor de la outbox, el listener de ACK (4.2) y el consumidor central (4.3) quedan apagados por defecto
-// en las pruebas, para que no publiquen ni consuman en segundo plano; las pruebas que los necesitan los activan con
-// @TestPropertySource.
+// El retransmisor de la outbox, el listener de ACK (4.2), el consumidor central (4.3) y el aviso periódico de
+// solicitudes incompletas (4.4) quedan apagados por defecto en las pruebas, para que no publiquen, consuman ni
+// revisen en segundo plano; las pruebas que los necesitan los activan con @TestPropertySource.
 @SpringBootTest(properties = {"audit.relay.enabled=false", "audit.ack.listener.enabled=false",
-        "audit.consumer.enabled=false"})
+        "audit.consumer.enabled=false", "audit.incomplete.enabled=false"})
 @AutoConfigureMockMvc
 public abstract class AbstractIntegrationTest {
 

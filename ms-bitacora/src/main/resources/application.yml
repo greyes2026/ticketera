@@ -58,6 +58,15 @@ audit:
     retry:
       initial-interval: 1s
       max-interval: 30s
+  # Identificación de solicitudes incompletas (tarea 4.4): una INICIADA sin CIERRE es incompleta cuando su
+  # occurredAt supera threshold. El umbral debe ser holgadamente mayor que la duración máxima de una solicitud (peor
+  # caso medido en el MVP: unos 60 s, con dos esperas de 30 s del pool de conexiones). Cada check-interval se informan
+  # en el log las que pasaron a incompletas; con enabled=false no se informan, pero se siguen pudiendo identificar.
+  # Valores iniciales del MVP, no fijados por el contrato.
+  incomplete:
+    enabled: true
+    threshold: 5m
+    check-interval: 1m
 
 server:
   port: 8084
