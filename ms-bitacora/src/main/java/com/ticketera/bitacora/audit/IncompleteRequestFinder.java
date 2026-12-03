@@ -46,7 +46,7 @@ public class IncompleteRequestFinder {
         return threshold;
     }
 
-    /** Hora de la base de datos, la misma referencia con la que se registra {@code created_at}. */
+    /** Hora de la base de datos, para que el aviso periódico no dependa del reloj de la aplicación. */
     public OffsetDateTime databaseNow() {
         return jdbcTemplate.queryForObject("SELECT CURRENT_TIMESTAMP", OffsetDateTime.class);
     }
@@ -54,20 +54,6 @@ public class IncompleteRequestFinder {
     /** Solicitudes incompletas en el instante {@code now}, de la más antigua a la más reciente. */
     public List<IncompleteRequest> findIncomplete(OffsetDateTime now) {
         return jdbcTemplate.query(INCOMPLETE + ORDER, mapper(), now.minus(threshold));
-    }
-
-    /**
-     * Solicitudes incompletas en {@code now} que no lo eran (o todavía no estaban en la bitácora) en
-     * {@code previous}: las que superaron el umbral después de {@code previous} o llegaron después de esa revisión.
-     * Con {@code previous} nulo devuelve todas las incompletas. {@code created_at} es la hora de inserción en la
-     * base (cada evento se inserta en su propia transacción), por eso las revisiones usan {@link #databaseNow()}.
-     */
-    List<IncompleteRequest> findNewlyIncomplete(OffsetDateTime previous, OffsetDateTime now) {
-        if (previous == null) {
-            return findIncomplete(now);
-        }
-        return jdbcTemplate.query(INCOMPLETE + " AND (s.occurred_at >= ? OR s.created_at > ?)" + ORDER, mapper(),
-                now.minus(threshold), previous.minus(threshold), previous);
     }
 
     private static RowMapper<IncompleteRequest> mapper() {
