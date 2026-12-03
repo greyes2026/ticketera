@@ -35,7 +35,7 @@
 > Alcance: las tareas 4.1 y 4.2 cubren Identidad (`service: identity`) y Bitácora (`service: audit`) como emisores. La sección 3 de `contratos-v2.md` sigue aplicando a todos los emisores; la auditoría de Eventos y de Entradas/Ventas queda pendiente en las tareas 2.5 y 3.6. La tarea 5.1 verifica el circuito entre servicios reales y no sustituye esas implementaciones.
 
 - [x] 4.1 [P1 - CAMINO FELIZ] Implementar generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP de Identidad y Bitácora; verificar correlación y campos contractuales.
-- [ ] 4.2 [P1 - CAMINO FELIZ] Implementar outbox local y replicación asíncrona a RabbitMQ en Identidad y Bitácora; verificar publisher confirm, ACK y reintento por duplicado.
+- [x] 4.2 [P1 - CAMINO FELIZ] Implementar outbox local y replicación asíncrona a RabbitMQ en Identidad y Bitácora; verificar publisher confirm, ACK y reintento por duplicado.
 - [x] 4.3 [P1 - CAMINO FELIZ] Implementar persistencia central deduplicada y consulta administrativa paginada; verificar filtros, orden descendente y metadatos.
 - [ ] 4.4 [P2 - COMPLEMENTO] Implementar identificación de cierres incompletos sin alterar la respuesta funcional; verificar el comportamiento mediante tests de integración.
 
