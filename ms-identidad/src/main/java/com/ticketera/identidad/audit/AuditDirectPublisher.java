@@ -13,10 +13,10 @@ import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Publicación directa de un evento de auditoría a RabbitMQ, usada solo como respaldo cuando falla la
- * outbox local. Se considera entregado únicamente si el broker lo confirma y no lo devuelve por falta de
- * ruta (contratos-v2.md, "Confirmación de publicaciones RabbitMQ"). No reintenta: el retransmisor
- * periódico de la outbox corresponde a la tarea 4.2.
+ * Publicación de un evento de auditoría a RabbitMQ: la usan el respaldo cuando falla la outbox local (4.1) y el
+ * retransmisor de la outbox (4.2). Se considera entregado únicamente si el broker lo confirma y no lo devuelve
+ * por falta de ruta (contratos-v2.md, "Confirmación de publicaciones RabbitMQ"). No reintenta por sí mismo, y
+ * la confirmación no acredita que Bitácora haya persistido el evento.
  */
 @Component
 public class AuditDirectPublisher {

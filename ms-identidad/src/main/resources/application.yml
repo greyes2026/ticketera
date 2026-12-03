@@ -29,6 +29,20 @@ spring:
       mandatory: true
     connection-timeout: 2s
 
+# Replicación de la outbox de auditoría (tarea 4.2, lado emisor). Valores iniciales del MVP, no fijados por el
+# contrato. Una sola instancia por servicio. La topología (ticketera.audit, ticketera.audit.ack y la cola de ACK)
+# no se declara aquí: quién la aprovisiona sigue pendiente.
+audit:
+  relay:
+    enabled: true
+    interval: 5s        # pausa entre el fin de un ciclo y el inicio del siguiente
+    retry-after: 60s    # espera desde el último intento antes de reenviar un evento sin ACK
+    batch-size: 50      # eventos por ciclo, del más antiguo al más reciente
+  ack:
+    queue: identity.audit.ack
+    listener:
+      enabled: true
+
 server:
   port: 8081
   servlet:
