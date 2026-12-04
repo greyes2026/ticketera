@@ -28,8 +28,13 @@ public class PublicationAmqpConfiguration {
 
     @Bean
     Queue initializationResultQueue(
-            @Value("${events.amqp.initialization-result-queue}") String queue) {
-        return QueueBuilder.durable(queue).build();
+            @Value("${events.amqp.initialization-result-queue}") String queue,
+            @Value("${events.amqp.dead-letter-exchange}") String deadLetterExchange,
+            @Value("${events.amqp.dead-letter-routing-key}") String deadLetterRoutingKey) {
+        return QueueBuilder.durable(queue)
+                .withArgument("x-dead-letter-exchange", deadLetterExchange)
+                .withArgument("x-dead-letter-routing-key", deadLetterRoutingKey)
+                .build();
     }
 
     @Bean

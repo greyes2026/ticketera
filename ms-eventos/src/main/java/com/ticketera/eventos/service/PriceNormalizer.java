@@ -15,7 +15,11 @@ public class PriceNormalizer {
             if (price.compareTo(BigDecimal.ZERO) <= 0) {
                 throw new IllegalArgumentException("El precio debe ser positivo");
             }
-            return price.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal normalizedPrice = price.setScale(2, RoundingMode.HALF_UP);
+            if (normalizedPrice.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("El precio debe ser positivo");
+            }
+            return normalizedPrice;
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("Formato de precio inválido");
         }

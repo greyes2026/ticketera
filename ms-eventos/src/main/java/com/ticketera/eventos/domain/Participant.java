@@ -20,7 +20,7 @@ public class Participant {
     
     public Participant(String name) {
         this.id = UUID.randomUUID();
-        this.name = name.trim();
+        this.name = name.trim().replaceAll("\\s+", " ");
         this.normalizedName = normalizeName(name);
     }
     

@@ -12,6 +12,7 @@ import com.ticketera.eventos.exception.*;
 import com.ticketera.eventos.service.EventService;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -87,12 +88,17 @@ public class EventController {
         }
     }
     
-    @PostMapping
-    public ResponseEntity<?> createEvent(@RequestBody CreateEventRequest request,
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> createEvent(@RequestBody(required = false) String body,
                                         @RequestHeader(value = "Authorization", required = false) String authHeader) {
         String correlationId = UUID.randomUUID().toString();
         
         try {
+            CreateEventRequest request = parseCreateEventRequest(body);
+            if (request == null) {
+                return invalidRequest(correlationId);
+            }
+
             String token = extractToken(authHeader);
             if (token == null) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -115,9 +121,8 @@ public class EventController {
             EventResponse response = eventService.createEvent(request, userId);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
             
-        } catch (InvalidRequestException e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(new ErrorResponse("INVALID_REQUEST", "Solicitud inválida.", correlationId));
+        } catch (JsonProcessingException | InvalidRequestException e) {
+            return invalidRequest(correlationId);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(new ErrorResponse("INTERNAL_ERROR", "Error interno.", correlationId));
@@ -153,13 +158,18 @@ public class EventController {
         }
     }
     
-    @PutMapping("/{eventId}")
+    @PutMapping(value = "/{eventId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> updateEvent(@PathVariable String eventId,
-                                        @RequestBody CreateEventRequest request,
+                                        @RequestBody(required = false) String body,
                                         @RequestHeader(value = "Authorization", required = false) String authHeader) {
         String correlationId = UUID.randomUUID().toString();
         
         try {
+            CreateEventRequest request = parseCreateEventRequest(body);
+            if (request == null) {
+                return invalidRequest(correlationId);
+            }
+
             String token = extractToken(authHeader);
             if (token == null) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -183,9 +193,8 @@ public class EventController {
         } catch (EventNotFoundException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(new ErrorResponse("EVENT_NOT_FOUND", "Evento no encontrado.", correlationId));
-        } catch (InvalidRequestException e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(new ErrorResponse("INVALID_REQUEST", "Solicitud inválida.", correlationId));
+        } catch (JsonProcessingException | InvalidRequestException e) {
+            return invalidRequest(correlationId);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(new ErrorResponse("INTERNAL_ERROR", "Error interno.", correlationId));
@@ -227,6 +236,18 @@ public class EventController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(new ErrorResponse("INTERNAL_ERROR", "Error interno.", correlationId));
         }
+    }
+
+    private CreateEventRequest parseCreateEventRequest(String body) throws JsonProcessingException {
+        if (body == null || body.isBlank()) {
+            return null;
+        }
+        return objectMapper.readValue(body, CreateEventRequest.class);
+    }
+
+    private ResponseEntity<ErrorResponse> invalidRequest(String correlationId) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse("INVALID_REQUEST", "Solicitud inválida.", correlationId));
     }
     
     private String extractToken(String authHeader) {

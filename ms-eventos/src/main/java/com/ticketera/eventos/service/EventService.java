@@ -311,6 +311,9 @@ public class EventService {
     }
     
     private void validateCreateEventRequest(CreateEventRequest request) {
+        if (request == null) {
+            throw new InvalidRequestException("Solicitud inválida.");
+        }
         if (request.getName() == null || request.getName().trim().isEmpty()) {
             throw new InvalidRequestException("Solicitud inválida.");
         }
@@ -342,6 +345,9 @@ public class EventService {
         }
         
         if (request.getZones() == null) {
+            throw new InvalidRequestException("Solicitud inválida.");
+        }
+        if (request.getZones().contains(null)) {
             throw new InvalidRequestException("Solicitud inválida.");
         }
     }
