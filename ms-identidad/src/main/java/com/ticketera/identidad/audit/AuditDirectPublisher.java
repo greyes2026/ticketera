@@ -37,12 +37,8 @@ public class AuditDirectPublisher {
     /** @return {@code true} solo si el broker confirmó el mensaje y lo enrutó a una cola. */
     public boolean publish(String correlationId, String eventType, String payload) {
         try {
-            Message message = MessageBuilder.withBody(payload.getBytes(StandardCharsets.UTF_8))
-                    .setContentType("application/json")
-                    .setContentEncoding(StandardCharsets.UTF_8.name())
-                    .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
-                    .build();
-            CorrelationData correlation = new CorrelationData(correlationId + ":" + eventType);
+            Message message = message(payload);
+            CorrelationData correlation = correlation(correlationId, eventType);
             rabbitTemplate.send(EXCHANGE, ROUTING_KEY, message, correlation);
             CorrelationData.Confirm confirm = correlation.getFuture()
                     .get(confirmTimeout.toMillis(), TimeUnit.MILLISECONDS);
@@ -53,5 +49,19 @@ public class AuditDirectPublisher {
         } catch (Exception exception) {
             return false;
         }
+    }
+
+    /** Mensaje persistente con el evento en JSON; lo comparte el respaldo con plazo. */
+    static Message message(String payload) {
+        return MessageBuilder.withBody(payload.getBytes(StandardCharsets.UTF_8))
+                .setContentType("application/json")
+                .setContentEncoding(StandardCharsets.UTF_8.name())
+                .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
+                .build();
+    }
+
+    /** Correlación de la confirmación, una por evento; la comparte el respaldo con plazo. */
+    static CorrelationData correlation(String correlationId, String eventType) {
+        return new CorrelationData(correlationId + ":" + eventType);
     }
 }
