@@ -30,6 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class IncompleteRequestReporterTest extends AbstractIntegrationTest {
 
     private static final String DETAIL = "Auditoría: solicitud incompleta (correlationId=";
+    private static final String RESOLVED = "Auditoría: se registró el CIERRE de una solicitud informada como "
+            + "incompleta (correlationId=";
 
     @Autowired
     private IncompleteRequestFinder finder;
@@ -145,6 +147,82 @@ class IncompleteRequestReporterTest extends AbstractIntegrationTest {
         assertThat(ids(reporter.report())).as("la revisión siguiente la informa").containsExactly(correlationId);
         assertThat(reporter.report()).as("la posterior no la repite").isEmpty();
         assertThat(occurrences(output.getAll(), DETAIL + correlationId + ",")).isEqualTo(1);
+    }
+
+    /** 2c.5, criterio 1: el CIERRE confirmado de una solicitud ya avisada se informa una vez, sin repetir el WARN. */
+    @Test
+    void elCierreDeUnaSolicitudYaInformadaSeInformaUnaSolaVezSinRepetirElAviso(CapturedOutput output) {
+        started(jdbcTemplate, "TARDE", "identity", NOW.minusMinutes(10), NOW.minusMinutes(10));
+        assertThat(ids(reporter.report(NOW))).containsExactly("TARDE");
+
+        closed(jdbcTemplate, "TARDE", "identity", NOW.minusMinutes(10), NOW.plusSeconds(30));
+        assertThat(reporter.report(NOW.plusMinutes(1))).as("sin nuevo aviso").isEmpty();
+        assertThat(reporter.report(NOW.plusMinutes(2))).isEmpty();
+        assertThat(reporter.report(NOW.plusMinutes(3))).isEmpty();
+
+        assertThat(output.getAll()).contains(RESOLVED + "TARDE, service=identity, path=/api/v1/users).");
+        assertThat(occurrences(output.getAll(), DETAIL + "TARDE,")).as("un solo WARN").isEqualTo(1);
+        assertThat(occurrences(output.getAll(), RESOLVED + "TARDE,")).as("un solo INFO").isEqualTo(1);
+    }
+
+    /** 2c.5, criterio 1: un CIERRE anterior al aviso no genera INFO, se haya superado el umbral o no. */
+    @Test
+    void unCierreAnteriorAlAvisoNoGeneraInfo(CapturedOutput output) {
+        assertThat(reporter.report(NOW)).isEmpty();
+        started(jdbcTemplate, "ANTES-DEL-UMBRAL", "identity", NOW.minusMinutes(4), NOW.minusMinutes(4));
+        closed(jdbcTemplate, "ANTES-DEL-UMBRAL", "identity", NOW.minusMinutes(4), NOW.plusSeconds(10));
+        started(jdbcTemplate, "ANTES-DE-REVISAR", "events", NOW.minusMinutes(9), NOW.minusMinutes(9));
+        closed(jdbcTemplate, "ANTES-DE-REVISAR", "events", NOW.minusMinutes(9), NOW.plusSeconds(20));
+
+        assertThat(reporter.report(NOW.plusMinutes(2))).isEmpty();
+        assertThat(reporter.report(NOW.plusMinutes(3))).isEmpty();
+        assertThat(output.getAll()).doesNotContain(DETAIL + "ANTES-", RESOLVED);
+    }
+
+    /**
+     * 2c.5, criterio 1: que una solicitud avisada deje de figurar entre las incompletas no basta; sin CIERRE
+     * registrado no se informa su resolución ni se repite el aviso. Cuando el CIERRE se registra, se informa una vez.
+     */
+    @Test
+    void sinCierreRegistradoNoSeDeduceLaResolucion(CapturedOutput output) {
+        started(jdbcTemplate, "SIN-CIERRE", "sales", NOW.minusMinutes(10), NOW.minusMinutes(10));
+        assertThat(ids(reporter.report(NOW))).containsExactly("SIN-CIERRE");
+
+        jdbcTemplate.update("DELETE FROM audit_logs WHERE correlation_id = 'SIN-CIERRE'");
+        assertThat(reporter.report(NOW.plusMinutes(1))).isEmpty();
+        assertThat(output.getAll()).as("desapareció del lote, pero no hay CIERRE").doesNotContain(RESOLVED);
+
+        closed(jdbcTemplate, "SIN-CIERRE", "sales", NOW.minusMinutes(10), NOW.plusMinutes(1));
+        assertThat(reporter.report(NOW.plusMinutes(2))).isEmpty();
+        assertThat(reporter.report(NOW.plusMinutes(3))).isEmpty();
+        assertThat(occurrences(output.getAll(), RESOLVED + "SIN-CIERRE,")).isEqualTo(1);
+        assertThat(occurrences(output.getAll(), DETAIL + "SIN-CIERRE,")).isEqualTo(1);
+    }
+
+    /**
+     * 2c.5, criterio 2: se conserva el diferimiento por encima de {@link IncompleteRequestReporter#MAX_DETAILED}.
+     * Una diferida que se cierra antes de detallarse no genera INFO; una detallada que se cierra, sí, una vez.
+     */
+    @Test
+    void conDiferimientoSoloLasYaInformadasGeneranInfoAlCerrarse(CapturedOutput output) {
+        int total = IncompleteRequestReporter.MAX_DETAILED + 2;
+        for (int i = 0; i < total; i++) {
+            started(jdbcTemplate, "D-" + i, "identity", NOW.minusMinutes(10).plusSeconds(i), NOW.minusMinutes(10));
+        }
+        assertThat(reporter.report(NOW)).hasSize(IncompleteRequestReporter.MAX_DETAILED);
+        assertThat(output.getAll()).contains("Auditoría: 2 solicitud(es) incompleta(s) más sin detalle; se "
+                + "detallarán en la próxima revisión.");
+
+        closed(jdbcTemplate, "D-0", "identity", NOW.minusMinutes(10), NOW.plusSeconds(30));
+        closed(jdbcTemplate, "D-50", "identity", NOW.minusMinutes(10), NOW.plusSeconds(30));
+        assertThat(ids(reporter.report(NOW.plusMinutes(1)))).as("solo la diferida que sigue incompleta")
+                .containsExactly("D-51");
+        assertThat(reporter.report(NOW.plusMinutes(2))).isEmpty();
+
+        assertThat(occurrences(output.getAll(), RESOLVED + "D-0,")).isEqualTo(1);
+        assertThat(output.getAll()).doesNotContain(RESOLVED + "D-50,", DETAIL + "D-50,");
+        assertThat(occurrences(output.getAll(), RESOLVED)).as("ningún otro INFO").isEqualTo(1);
+        assertThat(occurrences(output.getAll(), DETAIL + "D-")).as("cada aviso una sola vez").isEqualTo(total - 1);
     }
 
     private static List<String> ids(List<IncompleteRequest> requests) {

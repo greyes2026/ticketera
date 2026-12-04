@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -106,6 +107,23 @@ class IncompleteRequestFinderTest extends AbstractIntegrationTest {
         assertThat(finder.findIncomplete(NOW)).extracting(IncompleteRequest::correlationId, IncompleteRequest::service)
                 .containsExactly(tuple("S1", "identity"), tuple("S2", "events"), tuple("S3", "sales"),
                         tuple("S4", "audit"));
+    }
+
+    /** 2c.5: el cierre se confirma leyendo el CIERRE registrado, también por encima del tamaño de lote. */
+    @Test
+    void confirmaComoCerradasSoloLasQueTienenCierreRegistrado() {
+        started(jdbcTemplate, "SOLO-INICIO", "identity", NOW.minusMinutes(10), NOW.minusMinutes(10));
+        started(jdbcTemplate, "CERRADA", "identity", NOW.minusMinutes(10), NOW.minusMinutes(10));
+        closed(jdbcTemplate, "CERRADA", "identity", NOW.minusMinutes(9), NOW.minusMinutes(9));
+        closed(jdbcTemplate, "SOLO-CIERRE", "events", NOW.minusMinutes(9), NOW.minusMinutes(9));
+        List<String> ids = new ArrayList<>(List.of("SOLO-INICIO", "CERRADA", "DESCONOCIDA"));
+        for (int i = 0; i < IncompleteRequestFinder.CLOSED_BATCH; i++) {
+            ids.add("RELLENO-" + i);
+        }
+        ids.add("SOLO-CIERRE");
+
+        assertThat(finder.findClosed(ids)).containsExactlyInAnyOrder("CERRADA", "SOLO-CIERRE");
+        assertThat(finder.findClosed(List.of())).isEmpty();
     }
 
     static void started(JdbcTemplate jdbcTemplate, String correlationId, String service, OffsetDateTime occurredAt,

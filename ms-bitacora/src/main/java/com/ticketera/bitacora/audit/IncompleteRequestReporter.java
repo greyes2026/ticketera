@@ -8,17 +8,22 @@ import org.springframework.stereotype.Component;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * Informa en el log las solicitudes incompletas (tarea 4.4), una vez por solicitud mientras el proceso viva. En
  * cada revisión reconcilia todas las incompletas actuales con los {@code correlationId} ya informados, sin cursor
  * temporal: una INICIADA cuya inserción se confirma después de una revisión aparece en la siguiente, cualquiera
- * sea su {@code created_at}. Se olvidan los IDs que dejaron de estar incompletos (llegó su CIERRE). Al reiniciar se
+ * sea su {@code created_at}. Cuando una solicitud ya informada deja de estar incompleta, se confirma en la bitácora
+ * que su {@code CIERRE} esté registrado: solo entonces se informa su resolución con un único INFO y se la olvida. Si
+ * no aparece el CIERRE, no se deduce el cierre y se la sigue recordando, sin repetir el aviso. Al reiniciar se
  * vuelven a informar las que sigan incompletas. Detalla hasta {@link #MAX_DETAILED} por revisión; el resto queda
- * pendiente, sin marcarse como informado, para las revisiones siguientes. Solo lee la bitácora: no altera
- * respuestas ni registros. Los avisos no incluyen cuerpos, credenciales ni query string (la bitácora no los guarda).
+ * pendiente, sin marcarse como informado, para las revisiones siguientes; una pendiente que se cierra antes de
+ * detallarse no genera INFO. Solo lee la bitácora: no altera respuestas ni registros. Los avisos no incluyen
+ * cuerpos, credenciales ni query string (la bitácora no los guarda).
  */
 @Component
 public class IncompleteRequestReporter {
@@ -28,7 +33,8 @@ public class IncompleteRequestReporter {
     static final int MAX_DETAILED = 50;
 
     private final IncompleteRequestFinder finder;
-    private final Set<String> reported = new HashSet<>();
+    /** Solicitudes ya informadas como incompletas, en el orden del aviso, para informar su resolución. */
+    private final Map<String, IncompleteRequest> reported = new LinkedHashMap<>();
 
     public IncompleteRequestReporter(IncompleteRequestFinder finder) {
         this.finder = finder;
@@ -40,17 +46,27 @@ public class IncompleteRequestReporter {
     }
 
     /**
-     * @return las solicitudes detalladas (y desde ahora informadas) en esta revisión. Si la lectura falla, la
+     * @return las solicitudes detalladas (y desde ahora informadas) en esta revisión. Si alguna lectura falla, la
      * excepción se propaga sin cambiar el estado y la próxima revisión vuelve a reconciliar todo.
      */
     synchronized List<IncompleteRequest> report(OffsetDateTime now) {
         List<IncompleteRequest> incomplete = finder.findIncomplete(now);
         Set<String> current = new HashSet<>();
         incomplete.forEach(request -> current.add(request.correlationId()));
-        reported.retainAll(current);
+        List<String> missing = reported.keySet().stream().filter(id -> !current.contains(id)).toList();
+        Set<String> closed = missing.isEmpty() ? Set.of() : finder.findClosed(missing);
+
+        for (String correlationId : missing) {
+            if (closed.contains(correlationId)) {
+                IncompleteRequest request = reported.remove(correlationId);
+                log.info("Auditoría: se registró el CIERRE de una solicitud informada como incompleta "
+                                + "(correlationId={}, service={}, path={}).", request.correlationId(),
+                        request.service(), request.path());
+            }
+        }
 
         List<IncompleteRequest> pending = incomplete.stream()
-                .filter(request -> !reported.contains(request.correlationId())).toList();
+                .filter(request -> !reported.containsKey(request.correlationId())).toList();
         List<IncompleteRequest> detailed = pending.stream().limit(MAX_DETAILED).toList();
         if (!pending.isEmpty()) {
             log.warn("Auditoría: {} solicitud(es) incompleta(s) sin informar: INICIADA sin CIERRE después de {}. "
@@ -65,7 +81,7 @@ public class IncompleteRequestReporter {
                         + "revisión.", pending.size() - MAX_DETAILED);
             }
         }
-        detailed.forEach(request -> reported.add(request.correlationId()));
+        detailed.forEach(request -> reported.put(request.correlationId(), request));
         return detailed;
     }
 }
