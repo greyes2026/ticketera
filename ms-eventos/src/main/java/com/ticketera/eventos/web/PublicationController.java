@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -117,27 +118,40 @@ public class PublicationController {
         try {
             unpublicationService.prepareUnpublication(eventId, user.userId(), user.roles());
 
-            String status = getEventStatus(eventId, user.userId(), user.roles());
+            PublicationStatusResponse publicationStatus =
+                    publicationService.getStatus(eventId, user.userId(), user.roles());
+            String status = publicationStatus.status();
+            Integer configurationVersion = publicationStatus.configurationVersion();
 
             if ("BORRADOR".equals(status)) {
-                return ResponseEntity.ok(new ErrorResponse("OK", "Evento ya estaba en BORRADOR", correlationId));
+                return ResponseEntity.ok(Map.of("eventId", eventId, "status", status));
+            }
+
+            if (("ERROR_PUBLICACION".equals(status) || "PUBLICADO".equals(status))
+                    && configurationVersion == null) {
+                throw new EventStateConflictException(
+                        "Versión de configuración no disponible para despublicar el evento.");
             }
 
             if ("ERROR_PUBLICACION".equals(status)) {
                 unpublicationService.unpublishFromError(eventId, user.userId(), user.roles());
-                return ResponseEntity.ok(new ErrorResponse("OK", "Evento despublicado desde ERROR_PUBLICACION", correlationId));
+                return ResponseEntity.ok(Map.of(
+                        "eventId", eventId,
+                        "configurationVersion", configurationVersion,
+                        "status", "BORRADOR"));
             }
 
             if ("PUBLICADO".equals(status)) {
-                Integer configurationVersion = getEventConfigurationVersion(eventId, user.userId(), user.roles());
-
                 SalesCloseResponse salesResponse = unpublicationService.callSalesClose(eventId, configurationVersion, authorization);
 
                 validateSalesResponse(salesResponse, eventId, configurationVersion);
 
                 unpublicationService.persistUnpublication(eventId, user.userId(), user.roles(), "PUBLICADO", configurationVersion);
 
-                return ResponseEntity.ok(new ErrorResponse("OK", "Evento despublicado exitosamente", correlationId));
+                return ResponseEntity.ok(Map.of(
+                        "eventId", eventId,
+                        "configurationVersion", configurationVersion,
+                        "status", "BORRADOR"));
             }
 
             return conflict(correlationId, "El evento no puede ser despublicado desde estado " + status);
@@ -149,16 +163,8 @@ public class PublicationController {
         } catch (SalesCloseException e) {
             return handleSalesCloseException(e, correlationId);
         } catch (Exception e) {
-            return internalError(correlationId, e.getMessage());
+            return internalError(correlationId, "Error interno.");
         }
-    }
-
-    private String getEventStatus(String eventId, String userId, List<String> roles) {
-        return publicationService.getStatus(eventId, userId, roles).status();
-    }
-
-    private Integer getEventConfigurationVersion(String eventId, String userId, List<String> roles) {
-        return publicationService.getStatus(eventId, userId, roles).configurationVersion();
     }
 
     private void validateSalesResponse(SalesCloseResponse response, String eventId, Integer expectedVersion) {

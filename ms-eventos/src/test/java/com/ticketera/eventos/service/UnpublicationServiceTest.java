@@ -159,7 +159,22 @@ class UnpublicationServiceTest {
         when(eventRepository.findByEventId(eventId)).thenReturn(Optional.of(event));
 
         assertDoesNotThrow(() ->
-                service.prepareUnpublication(eventId, "admin-user", List.of("Administrador")));
+                service.prepareUnpublication(eventId, "admin-user", List.of("ADMINISTRADOR")));
+    }
+
+    @Test
+    void testAdminCanUnpublishPublishedEventWithoutOwningIt() {
+        String eventId = "evt-018";
+        Event event = createEvent(eventId, "PUBLICADO", "owner-123", 1);
+        List<String> roles = List.of("ADMINISTRADOR");
+        when(eventRepository.findByEventId(eventId)).thenReturn(Optional.of(event));
+        when(eventRepository.findByEventIdForUpdate(eventId)).thenReturn(Optional.of(event));
+
+        service.prepareUnpublication(eventId, "admin-user", roles);
+        service.persistUnpublication(eventId, "admin-user", roles, "PUBLICADO", 1);
+
+        assertEquals("BORRADOR", event.getStatus());
+        verify(eventRepository).save(event);
     }
 
     @Test
@@ -172,6 +187,18 @@ class UnpublicationServiceTest {
 
         assertEquals("BORRADOR", event.getStatus());
         verify(eventRepository, times(1)).save(event);
+    }
+
+    @Test
+    void testAdminCanUnpublishFromErrorWithoutOwningIt() {
+        String eventId = "evt-019";
+        Event event = createEvent(eventId, "ERROR_PUBLICACION", "owner-123", 1);
+        when(eventRepository.findByEventIdForUpdate(eventId)).thenReturn(Optional.of(event));
+
+        service.unpublishFromError(eventId, "admin-user", List.of("ADMINISTRADOR"));
+
+        assertEquals("BORRADOR", event.getStatus());
+        verify(eventRepository).save(event);
     }
 
     @Test

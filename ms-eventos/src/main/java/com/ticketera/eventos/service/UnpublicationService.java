@@ -113,7 +113,7 @@ public class UnpublicationService {
         Event event = eventRepository.findByEventId(eventId)
                 .orElseThrow(() -> new EventNotFoundException("Evento no encontrado: " + eventId));
 
-        boolean isAdmin = roles.contains("Administrador");
+        boolean isAdmin = roles.contains("ADMINISTRADOR");
         boolean isOwner = event.getOwnerId().equals(userId);
 
         if (!isAdmin && !isOwner) {
@@ -127,7 +127,7 @@ public class UnpublicationService {
         Event event = eventRepository.findByEventIdForUpdate(eventId)
                 .orElseThrow(() -> new EventNotFoundException("Evento no encontrado: " + eventId));
 
-        boolean isAdmin = roles.contains("Administrador");
+        boolean isAdmin = roles.contains("ADMINISTRADOR");
         boolean isOwner = event.getOwnerId().equals(userId);
 
         if (!isAdmin && !isOwner) {

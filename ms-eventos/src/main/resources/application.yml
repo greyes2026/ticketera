@@ -47,6 +47,8 @@ service:
 events:
   publication:
     timeout: ${EVENT_PUBLICATION_TIMEOUT:30s}
+  sales-close:
+    timeout: ${EVENTS_SALES_CLOSE_TIMEOUT:5s}
   outbox:
     poll-interval: ${EVENT_OUTBOX_POLL_INTERVAL:1000}
   amqp:

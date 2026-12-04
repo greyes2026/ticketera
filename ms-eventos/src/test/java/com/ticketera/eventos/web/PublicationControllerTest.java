@@ -116,10 +116,12 @@ class PublicationControllerTest {
         mockMvc.perform(post("/api/v1/events/evt-1/unpublication")
                         .header("Authorization", "Bearer owner-token"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("OK"))
-                .andExpect(jsonPath("$.message").value("Evento ya estaba en BORRADOR"));
+                .andExpect(jsonPath("$.eventId").value("evt-1"))
+                .andExpect(jsonPath("$.status").value("BORRADOR"))
+                .andExpect(jsonPath("$.length()").value(2));
 
         verify(unpublicationService, times(1)).prepareUnpublication("evt-1", "owner-1", List.of("EVENT_OWNER"));
+        verify(publicationService, times(1)).getStatus("evt-1", "owner-1", List.of("EVENT_OWNER"));
     }
 
     @Test
@@ -128,16 +130,37 @@ class PublicationControllerTest {
         when(jwtTokenProvider.extractRoles("owner-token")).thenReturn(List.of("EVENT_OWNER"));
         doNothing().when(unpublicationService).prepareUnpublication("evt-2", "owner-1", List.of("EVENT_OWNER"));
         when(publicationService.getStatus("evt-2", "owner-1", List.of("EVENT_OWNER")))
-                .thenReturn(new PublicationStatusResponse("evt-2", null, "ERROR_PUBLICACION", null, null));
+                .thenReturn(new PublicationStatusResponse("evt-2", 2, "ERROR_PUBLICACION", null, null));
         doNothing().when(unpublicationService).unpublishFromError("evt-2", "owner-1", List.of("EVENT_OWNER"));
 
         mockMvc.perform(post("/api/v1/events/evt-2/unpublication")
                         .header("Authorization", "Bearer owner-token"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("OK"))
-                .andExpect(jsonPath("$.message").value("Evento despublicado desde ERROR_PUBLICACION"));
+                .andExpect(jsonPath("$.eventId").value("evt-2"))
+                .andExpect(jsonPath("$.configurationVersion").value(2))
+                .andExpect(jsonPath("$.status").value("BORRADOR"))
+                .andExpect(jsonPath("$.length()").value(3));
 
         verify(unpublicationService, times(1)).unpublishFromError("evt-2", "owner-1", List.of("EVENT_OWNER"));
+        verify(publicationService, times(1)).getStatus("evt-2", "owner-1", List.of("EVENT_OWNER"));
+    }
+
+    @Test
+    void unpublishErrorPublicacionWithoutConfigurationVersionReturnsConflict() throws Exception {
+        when(jwtTokenProvider.extractUserId("owner-token")).thenReturn("owner-1");
+        when(jwtTokenProvider.extractRoles("owner-token")).thenReturn(List.of("EVENT_OWNER"));
+        doNothing().when(unpublicationService).prepareUnpublication("evt-11", "owner-1", List.of("EVENT_OWNER"));
+        when(publicationService.getStatus("evt-11", "owner-1", List.of("EVENT_OWNER")))
+                .thenReturn(new PublicationStatusResponse("evt-11", null, "ERROR_PUBLICACION", null, null));
+
+        mockMvc.perform(post("/api/v1/events/evt-11/unpublication")
+                        .header("Authorization", "Bearer owner-token"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EVENT_STATE_CONFLICT"));
+
+        verify(publicationService, times(1)).getStatus("evt-11", "owner-1", List.of("EVENT_OWNER"));
+        verify(unpublicationService, never())
+                .unpublishFromError("evt-11", "owner-1", List.of("EVENT_OWNER"));
     }
 
     @Test
@@ -155,11 +178,52 @@ class PublicationControllerTest {
         mockMvc.perform(post("/api/v1/events/evt-3/unpublication")
                         .header("Authorization", "Bearer owner-token"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("OK"))
-                .andExpect(jsonPath("$.message").value("Evento despublicado exitosamente"));
+                .andExpect(jsonPath("$.eventId").value("evt-3"))
+                .andExpect(jsonPath("$.configurationVersion").value(1))
+                .andExpect(jsonPath("$.status").value("BORRADOR"))
+                .andExpect(jsonPath("$.length()").value(3));
 
         verify(unpublicationService, times(1)).callSalesClose("evt-3", 1, "Bearer owner-token");
         verify(unpublicationService, times(1)).persistUnpublication("evt-3", "owner-1", List.of("EVENT_OWNER"), "PUBLICADO", 1);
+        verify(publicationService, times(1)).getStatus("evt-3", "owner-1", List.of("EVENT_OWNER"));
+    }
+
+    @Test
+    void unpublishPublicadoWithoutConfigurationVersionReturnsConflict() throws Exception {
+        when(jwtTokenProvider.extractUserId("owner-token")).thenReturn("owner-1");
+        when(jwtTokenProvider.extractRoles("owner-token")).thenReturn(List.of("EVENT_OWNER"));
+        doNothing().when(unpublicationService).prepareUnpublication("evt-12", "owner-1", List.of("EVENT_OWNER"));
+        when(publicationService.getStatus("evt-12", "owner-1", List.of("EVENT_OWNER")))
+                .thenReturn(new PublicationStatusResponse("evt-12", null, "PUBLICADO", null, null));
+
+        mockMvc.perform(post("/api/v1/events/evt-12/unpublication")
+                        .header("Authorization", "Bearer owner-token"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EVENT_STATE_CONFLICT"));
+
+        verify(publicationService, times(1)).getStatus("evt-12", "owner-1", List.of("EVENT_OWNER"));
+        verify(unpublicationService, never()).callSalesClose("evt-12", null, "Bearer owner-token");
+        verify(unpublicationService, never()).persistUnpublication(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void unpublishPersistenceFailureReturnsGenericInternalError() throws Exception {
+        when(jwtTokenProvider.extractUserId("owner-token")).thenReturn("owner-1");
+        when(jwtTokenProvider.extractRoles("owner-token")).thenReturn(List.of("EVENT_OWNER"));
+        when(publicationService.getStatus("evt-10", "owner-1", List.of("EVENT_OWNER")))
+                .thenReturn(new PublicationStatusResponse("evt-10", 1, "PUBLICADO", null, null));
+        when(unpublicationService.callSalesClose("evt-10", 1, "Bearer owner-token"))
+                .thenReturn(new SalesCloseResponse("CLOSED", "evt-10", 1));
+        doThrow(new RuntimeException("DB error"))
+                .when(unpublicationService)
+                .persistUnpublication("evt-10", "owner-1", List.of("EVENT_OWNER"), "PUBLICADO", 1);
+
+        mockMvc.perform(post("/api/v1/events/evt-10/unpublication")
+                        .header("Authorization", "Bearer owner-token"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.message").value("Error interno."))
+                .andExpect(jsonPath("$.correlationId").isNotEmpty());
     }
 
     @Test
