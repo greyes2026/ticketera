@@ -61,7 +61,7 @@ Que un ADR esté aprobado lo hace vinculante en lo acordado, pero no implica que
 
 ## PARC-003 — Umbral operativo de solicitudes incompletas en la bitácora (Tarea 4.4)
 
-* **Estado:** Propuesto (parche MVP, pendiente de aprobación)
+* **Estado:** Aprobado (parche MVP)
 * **Tareas asociadas:** `4.4`
 
 * **Desviación explícita del contrato vigente:**
