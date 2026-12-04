@@ -37,7 +37,7 @@
 - [x] 4.1 [P1 - CAMINO FELIZ] Implementar generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP de Identidad y Bitácora; verificar correlación y campos contractuales.
 - [x] 4.2 [P1 - CAMINO FELIZ] Implementar outbox local y replicación asíncrona a RabbitMQ en Identidad y Bitácora; verificar publisher confirm, ACK y reintento por duplicado.
 - [x] 4.3 [P1 - CAMINO FELIZ] Implementar persistencia central deduplicada y consulta administrativa paginada; verificar filtros, orden descendente y metadatos.
-- [ ] 4.4 [P2 - COMPLEMENTO] Implementar identificación de cierres incompletos sin alterar la respuesta funcional; verificar el comportamiento mediante tests de integración.
+- [x] 4.4 [P2 - COMPLEMENTO] Implementar identificación de cierres incompletos sin alterar la respuesta funcional; verificar el comportamiento mediante tests de integración.
 
 ## 5. Integración del MVP
 
