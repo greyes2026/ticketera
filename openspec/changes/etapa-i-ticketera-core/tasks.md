@@ -19,7 +19,6 @@
 - [x] 2.2 [P1 - CAMINO FELIZ] Implementar estado de publicación, versiones, intentos y reintentos asíncronos; verificar éxito, rechazo permanente y resultado tardío con tests.
 - [x] 2.3 [P2 - COMPLEMENTO] Implementar despublicación y coordinación HTTP con cierre de ventas; verificar confirmación, ventas existentes, timeout y recuperación explícita.
 - [x] 2.4 [P1 - CAMINO FELIZ] Implementar consulta de estado y cambios de descripción; verificar que los estados acordados y las respuestas se preservan.
-- [ ] 2.5 [P1 - CAMINO FELIZ] Implementar la auditoría HTTP de Eventos como emisor (`service: events`) según `contratos-v2.md`, sección 3: generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP, outbox local con publicación directa de respaldo, replicación asíncrona a RabbitMQ y ACK de aplicación de Bitácora en `events.audit.ack`; en la ruta interna `GET /api/v1/internal/events/{eventId}/existence`, registrar `parentCorrelationId` solo con `X-Service-Token` válido, y enviar `X-Parent-Correlation-Id` en las llamadas internas a Entradas/Ventas. Verificar correlación, campos contractuales, publisher confirm, ACK, reintento por duplicado y el padre validado.
 
 ## 3. Inventario y compras
 
@@ -31,7 +30,7 @@
 
 ## 4. Bitácora y auditoría
 
-> Alcance: las tareas 4.1 y 4.2 cubren Identidad (`service: identity`) y Bitácora (`service: audit`) como emisores. La sección 3 de `contratos-v2.md` sigue aplicando a todos los emisores; la auditoría de Eventos queda pendiente en la tarea 2.5, y la auditoría HTTP de Entradas/Ventas (`service: sales`) también sigue pendiente. La tarea 5.1 verifica el circuito entre servicios reales y no sustituye esas implementaciones.
+> Alcance: este PR cubre solo Identidad (`service: identity`) y Bitácora (`service: audit`) como emisores, que son los que abarcan las tareas 4.1 y 4.2. La sección 3 de `contratos-v2.md` aplica también a Eventos (`service: events`) y a Entradas/Ventas (`service: sales`) como emisores; su auditoría HTTP sigue pendiente de implementación, fuera del alcance de este PR. La tarea 5.1 verifica el circuito entre servicios reales y no sustituye esas implementaciones.
 
 - [x] 4.1 [P1 - CAMINO FELIZ] Implementar generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP de Identidad y Bitácora; verificar correlación y campos contractuales.
 - [x] 4.2 [P1 - CAMINO FELIZ] Implementar outbox local y replicación asíncrona a RabbitMQ en Identidad y Bitácora; verificar publisher confirm, ACK y reintento por duplicado.
