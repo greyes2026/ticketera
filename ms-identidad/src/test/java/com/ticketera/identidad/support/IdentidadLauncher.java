@@ -82,6 +82,9 @@ public final class IdentidadLauncher {
         properties.put("jwt.public-key", AbstractIntegrationTest.toX509Pem(AbstractIntegrationTest.JWT_KEY_PAIR));
         properties.put("spring.main.banner-mode", "off");
         properties.put("server.port", "0");
+        // Estas pruebas no usan RabbitMQ: sin retransmisor ni listener de ACK (4.2) en segundo plano.
+        properties.put("audit.relay.enabled", "false");
+        properties.put("audit.ack.listener.enabled", "false");
         return properties;
     }
 
@@ -131,6 +134,9 @@ public final class IdentidadLauncher {
         environment.put("JWT_PUBLIC_KEY", AbstractIntegrationTest.toX509Pem(AbstractIntegrationTest.JWT_KEY_PAIR));
         environment.put("SERVER_PORT", "0");
         environment.put("SPRING_MAIN_BANNER_MODE", "off");
+        // Estas pruebas no usan RabbitMQ: sin retransmisor ni listener de ACK (4.2) en segundo plano.
+        environment.put("AUDIT_RELAY_ENABLED", "false");
+        environment.put("AUDIT_ACK_LISTENER_ENABLED", "false");
         environmentVariables.forEach((name, value) -> {
             if (value == null) {
                 environment.remove(name);

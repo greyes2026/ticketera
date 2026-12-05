@@ -30,10 +30,12 @@
 
 ## 4. Bitácora y auditoría
 
-- [ ] 4.1 [P1 - CAMINO FELIZ] Implementar generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP; verificar correlación y campos contractuales.
-- [ ] 4.2 [P1 - CAMINO FELIZ] Implementar outbox local y replicación asíncrona a RabbitMQ; verificar publisher confirm, ACK y reintento por duplicado.
-- [ ] 4.3 [P1 - CAMINO FELIZ] Implementar persistencia central deduplicada y consulta administrativa paginada; verificar filtros, orden descendente y metadatos.
-- [ ] 4.4 [P2 - COMPLEMENTO] Implementar identificación de cierres incompletos sin alterar la respuesta funcional; verificar el comportamiento mediante tests de integración.
+> Alcance: este PR cubre solo Identidad (`service: identity`) y Bitácora (`service: audit`) como emisores, que son los que abarcan las tareas 4.1 y 4.2. La sección 3 de `contratos-v2.md` aplica también a Eventos (`service: events`) y a Entradas/Ventas (`service: sales`) como emisores; su auditoría HTTP sigue pendiente de implementación, fuera del alcance de este PR.
+
+- [x] 4.1 [P1 - CAMINO FELIZ] Implementar generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP de Identidad y Bitácora; verificar correlación y campos contractuales.
+- [x] 4.2 [P1 - CAMINO FELIZ] Implementar outbox local y replicación asíncrona a RabbitMQ en Identidad y Bitácora; verificar publisher confirm, ACK y reintento por duplicado.
+- [x] 4.3 [P1 - CAMINO FELIZ] Implementar persistencia central deduplicada y consulta administrativa paginada; verificar filtros, orden descendente y metadatos.
+- [x] 4.4 [P2 - COMPLEMENTO] Implementar identificación de cierres incompletos sin alterar la respuesta funcional; verificar el comportamiento mediante tests de integración.
 
 ## 5. Integración del MVP
 

@@ -18,7 +18,9 @@ import java.util.Base64;
  * por todas las clases y un par de claves RSA generado en memoria para firmar y validar JWT.
  * Ninguna clave privada se guarda en el repositorio.
  */
-@SpringBootTest
+// El retransmisor de la outbox y el listener de ACK (4.2) quedan apagados por defecto en las pruebas, para que no
+// publiquen ni consuman en segundo plano; las pruebas de replicación los activan con @TestPropertySource.
+@SpringBootTest(properties = {"audit.relay.enabled=false", "audit.ack.listener.enabled=false"})
 @AutoConfigureMockMvc
 // Desde la 1.4 Identidad no inicia sin Administrador ni variables INITIAL_ADMIN_* para aprovisionarlo.
 @ContextConfiguration(initializers = TestEnvironmentVariables.class)
