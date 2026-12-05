@@ -17,6 +17,7 @@ import com.ticketera.ventas.persistence.InventoryZoneRepository;
 import com.ticketera.ventas.persistence.NumberedSeatRepository;
 import com.ticketera.ventas.persistence.PurchaseRepository;
 import com.ticketera.ventas.persistence.TicketRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -41,6 +42,7 @@ public class PurchaseService {
     private final IdempotencyService idempotencyService;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
+    private final String paymentSimulatorRejectEventId;
 
     public PurchaseService(PurchaseRepository purchaseRepository,
                           TicketRepository ticketRepository,
@@ -49,7 +51,8 @@ public class PurchaseService {
                           NumberedSeatRepository numberedSeatRepository,
                           IdempotencyService idempotencyService,
                           ObjectMapper objectMapper,
-                          TransactionTemplate transactionTemplate) {
+                          TransactionTemplate transactionTemplate,
+                          @Value("${ventas.payment.simulator.reject-event-id:}") String paymentSimulatorRejectEventId) {
         this.purchaseRepository = purchaseRepository;
         this.ticketRepository = ticketRepository;
         this.inventoryConfigRepository = inventoryConfigRepository;
@@ -58,6 +61,7 @@ public class PurchaseService {
         this.idempotencyService = idempotencyService;
         this.objectMapper = objectMapper;
         this.transactionTemplate = transactionTemplate;
+        this.paymentSimulatorRejectEventId = paymentSimulatorRejectEventId;
     }
 
     public PurchaseResponse processPurchase(String clientId, String idempotencyKey,
@@ -368,7 +372,15 @@ public class PurchaseService {
     }
 
     private void processPayment(PurchaseRequest request) {
-        // Placeholder para Tarea 3.5
+        // MVP payment simulator: check if configured reject event ID matches the request event ID
+        if (paymentSimulatorRejectEventId != null
+            && !paymentSimulatorRejectEventId.trim().isEmpty()) {
+            String configuredRejectEventId = paymentSimulatorRejectEventId.trim();
+            if (configuredRejectEventId.equals(request.getEventId())) {
+                throw new PurchaseException("PAYMENT_REJECTED", "El pago fue rechazado.");
+            }
+        }
+        // For all other events, or when simulator is not configured, payment is approved implicitly
     }
 
     private Ticket createTicket(Purchase purchase, InventoryZone zone, Integer seatNumber,

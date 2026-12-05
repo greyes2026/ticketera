@@ -56,6 +56,9 @@ ventas:
   outbox:
     scheduler:
       fixed-delay: ${OUTBOX_SCHEDULER_DELAY_MS:5000}
+  payment:
+    simulator:
+      reject-event-id: ${PAYMENT_SIMULATOR_REJECT_EVENT_ID:}
 
 logging:
   level:
