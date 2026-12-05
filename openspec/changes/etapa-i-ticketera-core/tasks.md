@@ -30,7 +30,7 @@
 
 ## 4. Bitácora y auditoría
 
-> Alcance: este PR cubre solo Identidad (`service: identity`) y Bitácora (`service: audit`) como emisores, que son los que abarcan las tareas 4.1 y 4.2. La sección 3 de `contratos-v2.md` aplica también a Eventos (`service: events`) y a Entradas/Ventas (`service: sales`) como emisores; su auditoría HTTP sigue pendiente de implementación, fuera del alcance de este PR. La tarea 5.1 verifica el circuito entre servicios reales y no sustituye esas implementaciones.
+> Alcance: este PR cubre solo Identidad (`service: identity`) y Bitácora (`service: audit`) como emisores, que son los que abarcan las tareas 4.1 y 4.2. La sección 3 de `contratos-v2.md` aplica también a Eventos (`service: events`) y a Entradas/Ventas (`service: sales`) como emisores; su auditoría HTTP sigue pendiente de implementación, fuera del alcance de este PR.
 
 - [x] 4.1 [P1 - CAMINO FELIZ] Implementar generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP de Identidad y Bitácora; verificar correlación y campos contractuales.
 - [x] 4.2 [P1 - CAMINO FELIZ] Implementar outbox local y replicación asíncrona a RabbitMQ en Identidad y Bitácora; verificar publisher confirm, ACK y reintento por duplicado.
