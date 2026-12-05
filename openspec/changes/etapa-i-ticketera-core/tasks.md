@@ -23,11 +23,11 @@
 
 ## 3. Inventario y compras
 
-- [ ] 3.1 [P1 - CAMINO FELIZ] Implementar inicialización íntegra de inventario y la topología RabbitMQ acordada; verificar aceptación, rechazo y preservación de la versión anterior.
-- [ ] 3.2 [P1 - CAMINO FELIZ] Implementar consulta pública de disponibilidad y existencia interna de eventos; verificar eventos inexistentes, no inicializados y ya iniciados.
-- [ ] 3.3 [P1 - CAMINO FELIZ] Implementar cierre de ventas coordinado y compra íntegra; verificar numerados, no numerados, versiones y selección parcial.
-- [ ] 3.4 [P1 - CAMINO FELIZ] Implementar idempotencia por Cliente y clave de operación; verificar repeticiones, resultados originales y reutilización con contenido distinto.
-- [ ] 3.5 [P2 - COMPLEMENTO] Implementar el simulador de pago determinista y la respuesta `422`; verificar que ningún rechazo modifica inventario ni crea tickets.
+- [x] 3.1 [P1 - CAMINO FELIZ] Implementar inicialización íntegra de inventario y la topología RabbitMQ acordada; verificar aceptación, rechazo y preservación de la versión anterior.
+- [x] 3.2 [P1 - CAMINO FELIZ] Implementar consulta pública de disponibilidad y existencia interna de eventos; verificar eventos inexistentes, no inicializados y ya iniciados.
+- [x] 3.3 [P1 - CAMINO FELIZ] Implementar cierre de ventas coordinado y compra íntegra; verificar numerados, no numerados, versiones y selección parcial.
+- [x] 3.4 [P1 - CAMINO FELIZ] Implementar idempotencia por Cliente y clave de operación; verificar repeticiones, resultados originales y reutilización con contenido distinto.
+- [x] 3.5 [P2 - COMPLEMENTO] Implementar el simulador de pago determinista y la respuesta `422`; verificar que ningún rechazo modifica inventario ni crea tickets.
 - [ ] 3.6 [P1 - CAMINO FELIZ] Implementar la auditoría HTTP de Entradas/Ventas como emisor (`service: sales`) según `contratos-v2.md`, sección 3: generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP, outbox local con publicación directa de respaldo, replicación asíncrona a RabbitMQ y ACK de aplicación de Bitácora en `sales.audit.ack`; en la ruta interna `POST /api/v1/internal/events/{eventId}/sales-close`, registrar `parentCorrelationId` solo con `X-Service-Token` válido, y enviar `X-Parent-Correlation-Id` en las llamadas internas a Eventos. Verificar correlación, campos contractuales, publisher confirm, ACK, reintento por duplicado y el padre validado.
 
 ## 4. Bitácora y auditoría
