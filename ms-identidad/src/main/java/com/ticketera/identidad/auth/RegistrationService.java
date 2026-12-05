@@ -1,8 +1,10 @@
 package com.ticketera.identidad.auth;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -10,6 +12,8 @@ import java.util.List;
 public class RegistrationService {
 
     private static final String CLIENT_ROLE = "CLIENTE";
+    /** Nombre que PostgreSQL asigna a la restricción {@code UNIQUE} de {@code users.email} (V1). */
+    static final String EMAIL_UNIQUE_CONSTRAINT = "users_email_key";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -19,6 +23,7 @@ public class RegistrationService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    @Transactional
     public RegisterResponse register(RegisterRequest request) {
         if (request == null) {
             throw new InvalidRegistrationException();
@@ -33,12 +38,25 @@ public class RegistrationService {
         User user = new User(email, passwordEncoder.encode(password));
         user.addRole(new UserRole(user, CLIENT_ROLE));
         try {
+            // saveAndFlush, no save: el flush hace que la violación aparezca aquí y no al confirmar la transacción.
             userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException exception) {
-            throw new EmailAlreadyRegisteredException();
+            if (isEmailUniqueViolation(exception)) {
+                throw new EmailAlreadyRegisteredException();
+            }
+            throw exception;
         }
 
         return new RegisterResponse(user.getId().toString(), email, List.of(CLIENT_ROLE));
+    }
+
+    private static boolean isEmailUniqueViolation(DataIntegrityViolationException exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation) {
+                return EMAIL_UNIQUE_CONSTRAINT.equalsIgnoreCase(violation.getConstraintName());
+            }
+        }
+        return false;
     }
 
     private String normalizeAndValidateEmail(String input) {
