@@ -41,6 +41,25 @@ jwt:
 service:
   token: ${SERVICE_TOKEN:}
 
+ms:
+  eventos:
+    url: ${MS_EVENTOS_URL:http://localhost:8082}
+
+ventas:
+  amqp:
+    exchange: ${SALES_PUBLICATION_EXCHANGE:ticketera.publication}
+    initialization-command-queue: ${SALES_INITIALIZATION_QUEUE:sales.inventory.initialize}
+    initialization-command-routing-key: ${SALES_INITIALIZATION_ROUTING_KEY:inventory.initialize}
+    initialization-result-routing-key: ${SALES_RESULT_ROUTING_KEY:inventory.initialization.result}
+    dead-letter-exchange: ${SALES_DLX:dlx.mvp.events}
+    dead-letter-routing-key: ${SALES_DLX_ROUTING_KEY:events.dlq}
+  outbox:
+    scheduler:
+      fixed-delay: ${OUTBOX_SCHEDULER_DELAY_MS:5000}
+  payment:
+    simulator:
+      reject-event-id: ${PAYMENT_SIMULATOR_REJECT_EVENT_ID:}
+
 logging:
   level:
     root: INFO
