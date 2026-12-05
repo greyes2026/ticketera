@@ -8,7 +8,7 @@
 
 ## 1. Identidad y acceso
 
-- [ ] 1.1 [P1 - CAMINO FELIZ] Implementar registro, normalización de correo y respuestas contractuales; verificar registro válido y correo duplicado con tests de API.
+- [x] 1.1 [P1 - CAMINO FELIZ] Implementar registro, normalización de correo y respuestas contractuales; verificar registro válido y correo duplicado con tests de API.
 - [ ] 1.2 [P1 - CAMINO FELIZ] Implementar login RS256 y emisión de JWT con treinta minutos de vigencia; verificar tokens válidos e inválidos con tests de API.
 - [ ] 1.3 [P1 - CAMINO FELIZ] Implementar búsqueda de clientes y administración idempotente de `EVENT_OWNER`; verificar permisos y respuestas con tests.
 - [ ] 1.4 [P1 - CAMINO FELIZ] Proveer la clave pública mediante entorno y aprovisionar el administrador inicial desde configuración; verificar rechazo ante configuración incompleta.
