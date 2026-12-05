@@ -137,6 +137,11 @@ public class InventoryTransactionHelper {
         newConfig.setConfigurationVersion(command.configurationVersion());
         newConfig.setSalesEnabled(false);
         newConfig.setClosed(false);
+        newConfig.setEventName(command.event().name());
+        if (command.event().startsAt() != null) {
+            newConfig.setStartsAt(java.time.OffsetDateTime.parse(command.event().startsAt()));
+        }
+        newConfig.setLocation(command.event().location());
         configRepository.save(newConfig);
 
         // Insert zones and seats

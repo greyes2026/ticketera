@@ -21,6 +21,15 @@ public class InventoryConfiguration {
     @Column(name = "configuration_version", nullable = false)
     private Integer configurationVersion;
 
+    @Column(name = "event_name")
+    private String eventName;
+
+    @Column(name = "starts_at")
+    private OffsetDateTime startsAt;
+
+    @Column(name = "location")
+    private String location;
+
     @Column(name = "sales_enabled", nullable = false)
     private Boolean salesEnabled = false;
 
@@ -70,6 +79,30 @@ public class InventoryConfiguration {
 
     public void setConfigurationVersion(Integer configurationVersion) {
         this.configurationVersion = configurationVersion;
+    }
+
+    public String getEventName() {
+        return eventName;
+    }
+
+    public void setEventName(String eventName) {
+        this.eventName = eventName;
+    }
+
+    public OffsetDateTime getStartsAt() {
+        return startsAt;
+    }
+
+    public void setStartsAt(OffsetDateTime startsAt) {
+        this.startsAt = startsAt;
+    }
+
+    public String getLocation() {
+        return location;
+    }
+
+    public void setLocation(String location) {
+        this.location = location;
     }
 
     public Boolean getSalesEnabled() {
