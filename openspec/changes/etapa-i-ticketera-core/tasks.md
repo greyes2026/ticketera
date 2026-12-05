@@ -15,10 +15,10 @@
 
 ## 2. Gestión de eventos
 
-- [ ] 2.1 [P1 - CAMINO FELIZ] Implementar creación, edición y consulta de borradores con visibilidad por rol; verificar validaciones, permisos y respuestas con tests.
-- [ ] 2.2 [P1 - CAMINO FELIZ] Implementar estado de publicación, versiones, intentos y reintentos asíncronos; verificar éxito, rechazo permanente y resultado tardío con tests.
-- [ ] 2.3 [P2 - COMPLEMENTO] Implementar despublicación y coordinación HTTP con cierre de ventas; verificar confirmación, ventas existentes, timeout y recuperación explícita.
-- [ ] 2.4 [P1 - CAMINO FELIZ] Implementar consulta de estado y cambios de descripción; verificar que los estados acordados y las respuestas se preservan.
+- [x] 2.1 [P1 - CAMINO FELIZ] Implementar creación, edición y consulta de borradores con visibilidad por rol; verificar validaciones, permisos y respuestas con tests.
+- [x] 2.2 [P1 - CAMINO FELIZ] Implementar estado de publicación, versiones, intentos y reintentos asíncronos; verificar éxito, rechazo permanente y resultado tardío con tests.
+- [x] 2.3 [P2 - COMPLEMENTO] Implementar despublicación y coordinación HTTP con cierre de ventas; verificar confirmación, ventas existentes, timeout y recuperación explícita.
+- [x] 2.4 [P1 - CAMINO FELIZ] Implementar consulta de estado y cambios de descripción; verificar que los estados acordados y las respuestas se preservan.
 - [ ] 2.5 [P1 - CAMINO FELIZ] Implementar la auditoría HTTP de Eventos como emisor (`service: events`) según `contratos-v2.md`, sección 3: generación y persistencia de `INICIADA` y `CIERRE` en cada solicitud HTTP, outbox local con publicación directa de respaldo, replicación asíncrona a RabbitMQ y ACK de aplicación de Bitácora en `events.audit.ack`; en la ruta interna `GET /api/v1/internal/events/{eventId}/existence`, registrar `parentCorrelationId` solo con `X-Service-Token` válido, y enviar `X-Parent-Correlation-Id` en las llamadas internas a Entradas/Ventas. Verificar correlación, campos contractuales, publisher confirm, ACK, reintento por duplicado y el padre validado.
 
 ## 3. Inventario y compras
