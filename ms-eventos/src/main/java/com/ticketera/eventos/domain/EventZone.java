@@ -25,7 +25,8 @@ public class EventZone {
     @Column(nullable = false)
     private BigDecimal priceArs;
     
-    @Transient
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "zone_id")
     private Set<ZoneSeat> seats = new HashSet<>();
     
     public EventZone() {}
