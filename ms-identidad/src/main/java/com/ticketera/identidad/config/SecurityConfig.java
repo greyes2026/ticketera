@@ -60,7 +60,6 @@ public class SecurityConfig {
                         .defaultAccessDeniedHandlerFor(new ApiAccessDeniedHandler(objectMapper), users)
                         .defaultAccessDeniedHandlerFor(new AccessDeniedHandlerImpl(), AnyRequestMatcher.INSTANCE))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers(register, login).permitAll()
                         .requestMatchers(users).hasRole("ADMINISTRADOR")
                         .anyRequest().authenticated());
