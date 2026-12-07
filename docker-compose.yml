@@ -13,7 +13,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -35,6 +35,25 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  seed-docentes:
+    image: postgres:16
+    container_name: ticketera-seed-docentes
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SEED_TIMEOUT_SECONDS: ${SEED_TIMEOUT_SECONDS:-180}
+      SEED_POLL_INTERVAL_SECONDS: ${SEED_POLL_INTERVAL_SECONDS:-3}
+    volumes:
+      - ./scripts/seed-docentes.sh:/scripts/seed-docentes.sh:ro
+      - ./scripts/seed-docentes.sql:/scripts/seed-docentes.sql:ro
+    entrypoint: ["/bin/bash", "/scripts/seed-docentes.sh"]
 
 volumes:
   postgres_data:

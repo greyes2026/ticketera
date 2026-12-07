@@ -14,6 +14,7 @@ import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.http.HttpMethod;
 
 import java.security.PublicKey;
 
@@ -42,6 +43,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint(new ApiAuthenticationEntryPoint(objectMapper))
                         .accessDeniedHandler(new ApiAccessDeniedHandler(objectMapper)))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers(AUDIT_LOGS_PATH).hasRole("ADMINISTRADOR")
                         .anyRequest().authenticated());
         return http.build();

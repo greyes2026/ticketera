@@ -11,7 +11,9 @@ import com.ticketera.eventos.exception.EventStateConflictException;
 import com.ticketera.eventos.exception.SalesCloseException;
 import com.ticketera.eventos.persistence.EventPublicationRepository;
 import com.ticketera.eventos.persistence.EventRepository;
+import com.ticketera.eventos.persistence.EventZoneRepository;
 import com.ticketera.eventos.persistence.OutboxRepository;
+import com.ticketera.eventos.persistence.ZoneSeatRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,6 +37,12 @@ class UnpublicationServiceTest {
     private EventRepository eventRepository;
 
     @Mock
+    private EventZoneRepository eventZoneRepository;
+
+    @Mock
+    private ZoneSeatRepository zoneSeatRepository;
+
+    @Mock
     private SalesCloseClient salesCloseClient;
 
     @Mock
@@ -54,6 +62,8 @@ class UnpublicationServiceTest {
         service = new UnpublicationService(eventRepository, salesCloseClient);
         publicationService = new EventPublicationService(
                 eventRepository,
+                eventZoneRepository,
+                zoneSeatRepository,
                 publicationRepository,
                 outboxRepository,
                 objectMapper,

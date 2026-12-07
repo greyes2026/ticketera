@@ -65,3 +65,9 @@ logging:
   level:
     root: INFO
     com.ticketera: DEBUG
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

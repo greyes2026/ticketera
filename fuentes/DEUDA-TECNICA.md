@@ -34,25 +34,27 @@ La evolución deberá preservar la deduplicación y la idempotencia del procesam
 
 ---
 
-## Pruebas de integración con PostgreSQL real
+## Mensajes `event.published` sin consumidor activo hasta Etapa II
 
-- **Componente:** `ms-eventos`.
-- **Estado:** pendiente de validación.
-- **Origen:** pruebas realizadas durante la implementación centradas en pruebas unitarias y de regresión.
+- **Componente:** `ms-eventos`, `OutboxDeliveryScheduler`, RabbitMQ.
+- **Estado:** comportamiento conocido y aceptado para la Etapa I.
+- **Origen:** emisión de mensajes `event.published` sin un consumidor habilitado en esta etapa.
 
 ### Descripción
 
-Queda pendiente ejecutar pruebas de integración utilizando una instancia real de PostgreSQL.
+`ms-eventos` persiste en la tabla `outbox` los mensajes con `message_type = event.published` y `routing_key = event.published`, dirigidos al exchange `ticketera.publication`.
 
-### Validaciones pendientes
+Durante la Etapa I no existe una cola vinculada mediante un *binding* ni un consumidor activo para ese tópico.
 
-- Verificar la persistencia y recuperación de los datos.
-- Verificar el comportamiento de las transacciones.
-- Validar las consultas y operaciones de acceso a datos.
-- Comprobar la ejecución de las migraciones sobre PostgreSQL.
+### Comportamiento observado
 
-### Impacto y alcance
+`OutboxDeliveryScheduler` reintenta el envío y RabbitMQ devuelve los mensajes por falta de enrutamiento (`Returned message but no callback available`). En consecuencia, los registros permanecen con `published = false`.
 
-La suite de pruebas existente no sustituye esta validación con el motor de BD utilizado por el servicio.
+Este comportamiento no afecta el flujo de inicialización de inventario (`inventory.initialize` / `inventory.initialization.result`) ni los contratos aprobados para la etapa actual.
 
-La verificación deberá realizarse como parte de las pruebas transversales de integración de la Primera Entrega.
+### Decisión de cierre y retención
+
+Se mantiene la emisión de `event.published` y no se purgan ni eliminan los registros pendientes (`published = false`) de la tabla `outbox`.
+
+La Etapa II podrá recuperar y procesar esos mensajes cuando se habilite el consumidor correspondiente para el sistema de recomendación.
+

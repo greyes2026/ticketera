@@ -2,7 +2,7 @@ package com.ticketera.eventos.domain;
 
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
-import java.util.*;
+import java.util.UUID;
 
 @Entity
 @Table(name = "events")
@@ -45,14 +45,6 @@ public class Event {
     
     @Column(nullable = false)
     private OffsetDateTime updatedAt;
-    
-    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
-    @JoinColumn(name = "event_id", referencedColumnName = "event_id")
-    private Set<EventParticipant> participants = new HashSet<>();
-    
-    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
-    @JoinColumn(name = "event_id", referencedColumnName = "event_id")
-    private List<EventZone> zones = new ArrayList<>();
     
     public Event() {}
     
@@ -176,19 +168,4 @@ public class Event {
         this.updatedAt = updatedAt;
     }
     
-    public Set<EventParticipant> getParticipants() {
-        return participants;
-    }
-    
-    public void setParticipants(Set<EventParticipant> participants) {
-        this.participants = participants;
-    }
-    
-    public List<EventZone> getZones() {
-        return zones;
-    }
-    
-    public void setZones(List<EventZone> zones) {
-        this.zones = zones;
-    }
 }

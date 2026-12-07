@@ -3,15 +3,15 @@ package com.ticketera.eventos.web;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketera.eventos.config.JwtTokenProvider;
 import com.ticketera.eventos.domain.Event;
-import com.ticketera.eventos.persistence.EventPublicationRepository;
+import com.ticketera.eventos.persistence.EventParticipantRepository;
 import com.ticketera.eventos.persistence.EventRepository;
-import com.ticketera.eventos.persistence.OutboxRepository;
+import com.ticketera.eventos.persistence.EventZoneRepository;
 import com.ticketera.eventos.persistence.ParticipantRepository;
+import com.ticketera.eventos.persistence.ZoneSeatRepository;
 import com.ticketera.eventos.service.EventService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
@@ -23,8 +23,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -45,9 +45,11 @@ class EventRequestValidationTest {
     @Mock
     private ParticipantRepository participantRepository;
     @Mock
-    private EventPublicationRepository eventPublicationRepository;
+    private EventParticipantRepository eventParticipantRepository;
     @Mock
-    private OutboxRepository outboxRepository;
+    private EventZoneRepository eventZoneRepository;
+    @Mock
+    private ZoneSeatRepository zoneSeatRepository;
     @Mock
     private JwtTokenProvider jwtTokenProvider;
 
@@ -57,7 +59,7 @@ class EventRequestValidationTest {
     @BeforeEach
     void setUp() {
         eventService = spy(new EventService(
-                eventRepository, participantRepository, eventPublicationRepository, outboxRepository));
+                eventRepository, participantRepository, eventParticipantRepository, eventZoneRepository, zoneSeatRepository));
         mockMvc = MockMvcBuilders.standaloneSetup(
                 new EventController(eventService, jwtTokenProvider, new ObjectMapper()))
                 .build();
@@ -74,7 +76,7 @@ class EventRequestValidationTest {
                     .content(body));
         }
 
-        verifyNoInteractions(eventRepository, participantRepository, eventPublicationRepository, outboxRepository,
+        verifyNoInteractions(eventRepository, participantRepository, eventParticipantRepository, eventZoneRepository, zoneSeatRepository,
                 jwtTokenProvider);
     }
 
@@ -90,7 +92,7 @@ class EventRequestValidationTest {
                 .andExpect(status().isUnsupportedMediaType());
 
         verifyNoInteractions(eventService, eventRepository, participantRepository,
-                eventPublicationRepository, outboxRepository, jwtTokenProvider);
+                eventParticipantRepository, eventZoneRepository, zoneSeatRepository, jwtTokenProvider);
     }
 
     @Test
@@ -107,7 +109,29 @@ class EventRequestValidationTest {
                 .contentType(APPLICATION_JSON)
                 .content(body));
 
-        verifyNoInteractions(eventRepository, participantRepository, eventPublicationRepository, outboxRepository);
+        verifyNoInteractions(eventRepository, participantRepository, eventParticipantRepository, eventZoneRepository, zoneSeatRepository);
+    }
+
+    @Test
+    void invalidParticipantEntriesReturnContractErrorBeforeCreateOrUpdatePersistence() throws Exception {
+        authenticateOwner();
+
+        for (String participants : List.of("[null]", "[\"\"]", "[\"   \"]")) {
+            String body = eventRequest(participants, validZone("1.00"));
+
+            assertInvalidRequest(post("/api/v1/events")
+                .header("Authorization", "Bearer valid-token")
+                .contentType(APPLICATION_JSON)
+                .content(body));
+
+            assertInvalidRequest(put("/api/v1/events/evt-1")
+                .header("Authorization", "Bearer valid-token")
+                .contentType(APPLICATION_JSON)
+                .content(body));
+        }
+
+        verifyNoInteractions(eventRepository, participantRepository,
+            eventParticipantRepository, eventZoneRepository, zoneSeatRepository);
     }
 
     @Test
@@ -127,7 +151,8 @@ class EventRequestValidationTest {
                 .content(body));
 
         verify(eventRepository, never()).save(any(Event.class));
-        verifyNoInteractions(participantRepository, eventPublicationRepository, outboxRepository);
+        verify(eventRepository, never()).saveAndFlush(any(Event.class));
+        verifyNoInteractions(participantRepository, eventParticipantRepository, eventZoneRepository, zoneSeatRepository);
     }
 
     @Test
@@ -135,6 +160,8 @@ class EventRequestValidationTest {
         authenticateOwner();
         when(eventRepository.findByEventIdForUpdate("evt-1"))
                 .thenReturn(Optional.of(event("evt-1")));
+        when(eventRepository.saveAndFlush(any(Event.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         when(eventRepository.save(any(Event.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -150,16 +177,17 @@ class EventRequestValidationTest {
                         .content(eventRequest(validZone("0.005"))))
                 .andExpect(status().isOk());
 
-        ArgumentCaptor<Event> savedEvents = ArgumentCaptor.forClass(Event.class);
-        verify(eventRepository, org.mockito.Mockito.times(2)).save(savedEvents.capture());
-        assertEquals(new BigDecimal("0.01"), savedEvents.getAllValues().get(0).getZones().get(0).getPriceArs());
-        assertEquals(new BigDecimal("0.01"), savedEvents.getAllValues().get(1).getZones().get(0).getPriceArs());
+        verify(eventZoneRepository, org.mockito.Mockito.times(2)).saveAll(argThat(zones -> {
+            var iterator = zones.iterator();
+            return iterator.hasNext() && new BigDecimal("0.01").equals(iterator.next().getPriceArs())
+                    && !iterator.hasNext();
+        }));
     }
 
     @Test
     void persistenceFailureStillReturnsInternalError() throws Exception {
         authenticateOwner();
-        when(eventRepository.save(any(Event.class))).thenThrow(new IllegalStateException("database failure"));
+        when(eventRepository.saveAndFlush(any(Event.class))).thenThrow(new IllegalStateException("database failure"));
 
         mockMvc.perform(post("/api/v1/events")
                         .header("Authorization", "Bearer valid-token")
@@ -185,18 +213,22 @@ class EventRequestValidationTest {
     }
 
     private String eventRequest(String zones) {
+        return eventRequest("[]", zones);
+    }
+
+    private String eventRequest(String participants, String zones) {
         return """
-                {
-                  "name": "Evento",
-                  "description": "Descripción",
-                  "type": "CONCIERTO",
-                  "categoryId": "MUSICA",
-                  "participants": [],
-                  "startsAt": "2026-12-15T21:00:00-03:00",
-                  "location": "Córdoba",
-                  "zones": %s
-                }
-                """.formatted(zones);
+            {
+              "name": "Evento",
+              "description": "Descripción",
+              "type": "CONCIERTO",
+              "categoryId": "MUSICA",
+              "participants": %s,
+              "startsAt": "2026-12-15T21:00:00-03:00",
+              "location": "Córdoba",
+              "zones": %s
+            }
+            """.formatted(participants, zones);
     }
 
     private String validZone(String price) {

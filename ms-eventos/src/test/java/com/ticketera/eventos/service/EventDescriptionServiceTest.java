@@ -1,18 +1,15 @@
 package com.ticketera.eventos.service;
 
 import com.ticketera.eventos.domain.Event;
-import com.ticketera.eventos.domain.EventZone;
-import com.ticketera.eventos.domain.EventParticipant;
-import com.ticketera.eventos.domain.Participant;
-import com.ticketera.eventos.domain.ZoneSeat;
 import com.ticketera.eventos.dto.EventResponse;
 import com.ticketera.eventos.exception.EventNotFoundException;
 import com.ticketera.eventos.exception.EventStateConflictException;
 import com.ticketera.eventos.exception.InvalidRequestException;
-import com.ticketera.eventos.persistence.EventPublicationRepository;
+import com.ticketera.eventos.persistence.EventParticipantRepository;
 import com.ticketera.eventos.persistence.EventRepository;
-import com.ticketera.eventos.persistence.OutboxRepository;
+import com.ticketera.eventos.persistence.EventZoneRepository;
 import com.ticketera.eventos.persistence.ParticipantRepository;
+import com.ticketera.eventos.persistence.ZoneSeatRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,7 +19,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -35,26 +31,22 @@ import static org.mockito.Mockito.*;
 class EventDescriptionServiceTest {
     @Mock private EventRepository eventRepository;
     @Mock private ParticipantRepository participantRepository;
-    @Mock private EventPublicationRepository publicationRepository;
-    @Mock private OutboxRepository outboxRepository;
+    @Mock private EventParticipantRepository eventParticipantRepository;
+    @Mock private EventZoneRepository eventZoneRepository;
+    @Mock private ZoneSeatRepository zoneSeatRepository;
 
     private EventService service;
 
     @BeforeEach
     void setUp() {
-        service = new EventService(eventRepository, participantRepository, publicationRepository, outboxRepository);
+        service = new EventService(eventRepository, participantRepository, eventParticipantRepository,
+                eventZoneRepository, zoneSeatRepository);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"BORRADOR", "PUBLICADO", "ERROR_PUBLICACION"})
     void updatesOnlyDescriptionForAllowedStates(String status) {
         Event event = event(status);
-        EventZone zone = new EventZone("evt-1", "PLATEA", "NUMBERED", new BigDecimal("45000.00"));
-        ZoneSeat seat = new ZoneSeat(zone.getId(), 15);
-        zone.getSeats().add(seat);
-        event.getZones().add(zone);
-        EventParticipant participant = new EventParticipant("evt-1", new Participant("Artista"));
-        event.getParticipants().add(participant);
         when(eventRepository.findByEventIdForUpdate("evt-1")).thenReturn(Optional.of(event));
         when(eventRepository.updateDescription(eq("evt-1"), eq("Nueva descripción"), any()))
                 .thenReturn(1);
@@ -72,15 +64,9 @@ class EventDescriptionServiceTest {
         assertEquals("Córdoba", event.getLocation());
         assertEquals("owner-1", event.getOwnerId());
         assertEquals(OffsetDateTime.parse("2026-12-15T21:00:00-03:00"), event.getStartsAt());
-        assertEquals(1, event.getParticipants().size());
-        assertTrue(event.getParticipants().contains(participant));
-        assertSame(zone, event.getZones().get(0));
-        assertEquals(new BigDecimal("45000.00"), zone.getPriceArs());
-        assertEquals("NUMBERED", zone.getTicketType());
-        assertTrue(zone.getSeats().contains(seat));
         verify(eventRepository).updateDescription(eq("evt-1"), eq("Nueva descripción"), any(OffsetDateTime.class));
         verify(eventRepository, never()).save(any());
-        verifyNoInteractions(participantRepository, publicationRepository, outboxRepository);
+        verifyNoInteractions(participantRepository, eventParticipantRepository, eventZoneRepository, zoneSeatRepository);
     }
 
     @Test

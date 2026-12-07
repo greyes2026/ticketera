@@ -1,16 +1,21 @@
 package com.ticketera.ventas.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticketera.ventas.config.JwtTokenProvider;
 import com.ticketera.ventas.dto.*;
 import com.ticketera.ventas.persistence.IdempotencyKeyRepository;
 import com.ticketera.ventas.service.PurchaseService;
 import com.ticketera.ventas.service.SalesCloseService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,19 +24,27 @@ import java.util.UUID;
 public class PurchasesController {
 
     private static final Logger logger = LoggerFactory.getLogger(PurchasesController.class);
+    private static final List<String> SALES_CLOSE_ALLOWED_ROLES = List.of("EVENT_OWNER", "ADMINISTRADOR");
 
     private final PurchaseService purchaseService;
     private final SalesCloseService salesCloseService;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
+    private final JwtTokenProvider jwtTokenProvider;
     private final ObjectMapper objectMapper;
+    private final String configuredServiceToken;
 
     public PurchasesController(PurchaseService purchaseService,
                               SalesCloseService salesCloseService,
-                              IdempotencyKeyRepository idempotencyKeyRepository) {
+                              IdempotencyKeyRepository idempotencyKeyRepository,
+                              JwtTokenProvider jwtTokenProvider,
+                              ObjectMapper objectMapper,
+                              @Value("${service.token:}") String configuredServiceToken) {
         this.purchaseService = purchaseService;
         this.salesCloseService = salesCloseService;
         this.idempotencyKeyRepository = idempotencyKeyRepository;
-        this.objectMapper = new ObjectMapper();
+        this.jwtTokenProvider = jwtTokenProvider;
+        this.objectMapper = objectMapper;
+        this.configuredServiceToken = configuredServiceToken;
     }
 
     @PostMapping("/purchases")
@@ -56,7 +69,6 @@ public class PurchasesController {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
         }
 
-        // For now, mock JWT extraction - will be integrated with real JWT validation
         String clientId = extractClientIdFromJwt(authHeader);
         if (clientId == null) {
             ErrorResponse error = new ErrorResponse("UNAUTHORIZED", "Credenciales inválidas o ausentes.", correlationId);
@@ -166,21 +178,21 @@ public class PurchasesController {
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestHeader(value = "X-Service-Token", required = false) String serviceToken) {
 
-        // Validate authentication
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        String token = extractBearerToken(authHeader);
+        List<String> roles = token != null ? jwtTokenProvider.extractRoles(token) : null;
+        if (roles == null) {
             ErrorResponse error = new ErrorResponse("UNAUTHORIZED", "Credenciales inválidas o ausentes.", "");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
         }
 
-        if (serviceToken == null || serviceToken.isEmpty()) {
+        if (serviceToken == null || serviceToken.isEmpty() || !validateServiceToken(serviceToken)) {
             ErrorResponse error = new ErrorResponse("UNAUTHORIZED", "Credenciales inválidas o ausentes.", "");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
         }
 
-        // Validate service token
-        if (!validateServiceToken(serviceToken)) {
-            ErrorResponse error = new ErrorResponse("UNAUTHORIZED", "Credenciales inválidas o ausentes.", "");
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
+        if (!hasAnyRole(roles, SALES_CLOSE_ALLOWED_ROLES)) {
+            ErrorResponse error = new ErrorResponse("FORBIDDEN", "Permisos insuficientes.", "");
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error);
         }
 
         try {
@@ -223,31 +235,40 @@ public class PurchasesController {
         }
     }
 
-    private String extractClientIdFromJwt(String authHeader) {
-        // Extract Bearer token
-        String token = authHeader.substring("Bearer ".length());
-
-        // Derive a stable client ID from the token using a hash
-        // This ensures the same token always produces the same client ID
-        try {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            StringBuilder hexString = new StringBuilder();
-            for (byte b : digest) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) hexString.append('0');
-                hexString.append(hex);
-            }
-            return "client-" + hexString.toString().substring(0, 16);
-        } catch (Exception e) {
-            // Fallback: use first 32 chars of token hash
-            return "client-" + Integer.toHexString(token.hashCode());
+    private String extractBearerToken(String authHeader) {
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return null;
         }
+        String token = authHeader.substring("Bearer ".length()).trim();
+        return token.isEmpty() ? null : token;
+    }
+
+    private boolean hasAnyRole(List<String> roles, List<String> allowedRoles) {
+        return roles != null && roles.stream().anyMatch(allowedRoles::contains);
+    }
+
+    private String extractClientIdFromJwt(String authHeader) {
+        String token = extractBearerToken(authHeader);
+        if (token == null) {
+            return null;
+        }
+        String subject = jwtTokenProvider.extractUserId(token);
+        List<String> roles = jwtTokenProvider.extractRoles(token);
+        if (subject == null || roles == null || !roles.contains("CLIENTE")) {
+            return null;
+        }
+        return subject;
     }
 
     private boolean validateServiceToken(String serviceToken) {
-        // For now, accept any non-empty token - will be replaced with real validation
-        return !serviceToken.isEmpty();
+        if (serviceToken == null || serviceToken.isBlank()
+                || configuredServiceToken == null || configuredServiceToken.isBlank()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                serviceToken.getBytes(StandardCharsets.UTF_8),
+                configuredServiceToken.getBytes(StandardCharsets.UTF_8)
+        );
     }
 
     private Object waitForIdempotentResult(String clientId, String idempotencyKey, long timeoutMs) {

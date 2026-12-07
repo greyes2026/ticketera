@@ -14,6 +14,20 @@ build/
 !.env.example
 *.pem
 *.key
+**/src/main/resources/application-local.yml
+
+# Archivos locales de las pruebas de integración
+/testing/owner_email.txt
+/testing/owner_id.txt
+/testing/owner_pass.txt
+/testing/test-flow.sh
+/testing/integration-test.sh
+/testing/full-flow-test.sh
+/logs/
+/test-logs/
+/start-services.sh
+/start-services-improved.sh
+/start-services-v2.sh
 
 # Registros
 *.log
