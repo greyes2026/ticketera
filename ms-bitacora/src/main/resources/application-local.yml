@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ticketera_bitacora
+    username: postgres
+    password: postgres
+
+jwt:
+  public-key: |
+    -----BEGIN PUBLIC KEY-----
+    MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAowm1cF/YMbiVuct4VwJc
+    tM64ZKsxD5iND5vdp5eJigaAVXfGr8Rjph5aftpRd48LzdOpVNw3qKF1d9ihBWam
+    XrnV9yzPr4+TApiWC1133cd77E2Y2L1Bbzj12voeijuroQmxlTSQWcQNs1UAwGxh
+    OWHHOuFQ/lHvWfBiNRJk40nerhT80K6W6Saq+oUHmRE5tvusHK/qz6xgz47JbP+N
+    v2/UtwbvhNEpxgkU1fOtjcpRiHFnarxMnMWHNAQbYK6CijnEEx1yVVBUIZpwORHa
+    SQD7P3OWMpQhyd859i/eO7oThbfUWAQbNE0MPTv9VheoFnVE2Ybf0Mr/KaaRCK4d
+    VwIDAQAB
+    -----END PUBLIC KEY-----
+
+service:
+  token: test-service-token-secret
