@@ -11,9 +11,9 @@ public class Event {
     @Id
     private UUID id;
     
-    @Column(nullable = false, unique = true)
+    @Column(name = "event_id", nullable = false, unique = true)
     private String eventId;
-    
+  
     @Column(nullable = false)
     private String name;
     

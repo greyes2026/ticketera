@@ -76,7 +76,7 @@ public class AvailabilityService {
                         ));
                     }
                 }
-            } else if ("NON_NUMBERED".equals(zone.getZoneType())) {
+            } else if ("UNNUMBERED".equals(zone.getZoneType())) {
                 // Add zone with available quantity
                 zones.add(new AvailabilityResponse.ZoneInfo(
                         zone.getZoneId(),
