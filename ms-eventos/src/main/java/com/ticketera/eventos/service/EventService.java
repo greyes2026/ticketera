@@ -22,16 +22,22 @@ public class EventService {
     
     private final EventRepository eventRepository;
     private final ParticipantRepository participantRepository;
+    private final EventParticipantRepository eventParticipantRepository;
+    private final EventZoneRepository eventZoneRepository;
     private final EventPublicationRepository eventPublicationRepository;
     private final OutboxRepository outboxRepository;
     private final DateTimeFormatter isoFormatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
     
     public EventService(EventRepository eventRepository, 
                         ParticipantRepository participantRepository,
+                        EventParticipantRepository eventParticipantRepository,
+                        EventZoneRepository eventZoneRepository,
                         EventPublicationRepository eventPublicationRepository,
                         OutboxRepository outboxRepository) {
         this.eventRepository = eventRepository;
         this.participantRepository = participantRepository;
+        this.eventParticipantRepository = eventParticipantRepository;
+        this.eventZoneRepository = eventZoneRepository;
         this.eventPublicationRepository = eventPublicationRepository;
         this.outboxRepository = outboxRepository;
     }
@@ -44,6 +50,13 @@ public class EventService {
         Event event = new Event(eventId, request.getName(), request.getDescription(),
                                request.getType(), request.getCategoryId(),
                                request.getLocation(), parseStartsAt(request.getStartsAt()), ownerId);
+
+        List<EventZone> zones = new ArrayList<>();
+        for (CreateEventRequest.ZoneRequest zoneReq : request.getZones()) {
+            zones.add(createZoneFromRequest(eventId, zoneReq));
+        }
+
+        event = eventRepository.saveAndFlush(event);
         
         // Procesar participantes
         if (request.getParticipants() != null && !request.getParticipants().isEmpty()) {
@@ -52,19 +65,14 @@ public class EventService {
                     throw new InvalidRequestException("Solicitud inválida.");
                 }
                 Participant participant = getOrCreateParticipant(participantName);
-                event.getParticipants().add(new EventParticipant(eventId, participant));
+                eventParticipantRepository.save(new EventParticipant(eventId, participant));
             }
         }
         
         // Procesar zonas
-        if (request.getZones() != null && !request.getZones().isEmpty()) {
-            for (CreateEventRequest.ZoneRequest zoneReq : request.getZones()) {
-                EventZone zone = createZoneFromRequest(eventId, zoneReq);
-                event.getZones().add(zone);
-            }
+        for (EventZone zone : zones) {
+            eventZoneRepository.save(zone);
         }
-        
-        event = eventRepository.save(event);
         
         return new EventResponse(event.getEventId(), event.getStatus());
     }
@@ -92,29 +100,34 @@ public class EventService {
         event.setLocation(request.getLocation());
         event.setStartsAt(parseStartsAt(request.getStartsAt()));
         event.setUpdatedAt(OffsetDateTime.now());
-        
+
+        List<EventZone> zones = new ArrayList<>();
+        for (CreateEventRequest.ZoneRequest zoneReq : request.getZones()) {
+            zones.add(createZoneFromRequest(eventId, zoneReq));
+        }
+
+        event = eventRepository.saveAndFlush(event);
+
         // Limpiar y procesar participantes
-        event.getParticipants().clear();
+        eventParticipantRepository.deleteById_EventId(eventId);
+        eventParticipantRepository.flush();
         if (request.getParticipants() != null && !request.getParticipants().isEmpty()) {
             for (String participantName : request.getParticipants()) {
                 if (participantName == null || participantName.trim().isEmpty()) {
                     throw new InvalidRequestException("Solicitud inválida.");
                 }
                 Participant participant = getOrCreateParticipant(participantName);
-                event.getParticipants().add(new EventParticipant(eventId, participant));
+                eventParticipantRepository.save(new EventParticipant(eventId, participant));
             }
         }
         
         // Limpiar y procesar zonas
-        event.getZones().clear();
-        if (request.getZones() != null && !request.getZones().isEmpty()) {
-            for (CreateEventRequest.ZoneRequest zoneReq : request.getZones()) {
-                EventZone zone = createZoneFromRequest(eventId, zoneReq);
-                event.getZones().add(zone);
-            }
+        List<EventZone> existingZones = eventZoneRepository.findByEventId(eventId);
+        eventZoneRepository.deleteAll(existingZones);
+        eventZoneRepository.flush();
+        for (EventZone zone : zones) {
+            eventZoneRepository.save(zone);
         }
-        
-        event = eventRepository.save(event);
         
         return new EventResponse(event.getEventId(), event.getStatus());
     }
@@ -168,7 +181,7 @@ public class EventService {
         response.setStatus(event.getStatus());
         
         // Agregar participantes
-        List<String> participants = event.getParticipants().stream()
+        List<String> participants = eventParticipantRepository.findById_EventId(event.getEventId()).stream()
                 .map(ep -> ep.getParticipant().getName())
                 .collect(Collectors.toList());
         response.setParticipants(participants);
@@ -176,7 +189,7 @@ public class EventService {
         // Agregar zonas solo para propietario o admin
         if (isOwner || isAdmin) {
             response.setConfigurationVersion(event.getConfigurationVersion());
-            List<EventResponse.ZoneResponse> zones = event.getZones().stream()
+            List<EventResponse.ZoneResponse> zones = eventZoneRepository.findByEventId(event.getEventId()).stream()
                     .map(this::mapZoneToResponse)
                     .collect(Collectors.toList());
             response.setZones(zones);
@@ -223,7 +236,7 @@ public class EventService {
                     resp.setStatus(event.getStatus());
                     resp.setStartsAt(event.getStartsAt().toString());
                     resp.setLocation(event.getLocation());
-                    List<String> participants = event.getParticipants().stream()
+                    List<String> participants = eventParticipantRepository.findById_EventId(event.getEventId()).stream()
                             .map(ep -> ep.getParticipant().getName())
                             .collect(Collectors.toList());
                     resp.setParticipants(participants);

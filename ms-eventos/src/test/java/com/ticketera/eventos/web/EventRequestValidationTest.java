@@ -3,8 +3,13 @@ package com.ticketera.eventos.web;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketera.eventos.config.JwtTokenProvider;
 import com.ticketera.eventos.domain.Event;
+import com.ticketera.eventos.domain.EventParticipant;
+import com.ticketera.eventos.domain.EventZone;
+import com.ticketera.eventos.domain.Participant;
+import com.ticketera.eventos.persistence.EventParticipantRepository;
 import com.ticketera.eventos.persistence.EventPublicationRepository;
 import com.ticketera.eventos.persistence.EventRepository;
+import com.ticketera.eventos.persistence.EventZoneRepository;
 import com.ticketera.eventos.persistence.OutboxRepository;
 import com.ticketera.eventos.persistence.ParticipantRepository;
 import com.ticketera.eventos.service.EventService;
@@ -12,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,6 +32,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -45,6 +52,10 @@ class EventRequestValidationTest {
     @Mock
     private ParticipantRepository participantRepository;
     @Mock
+    private EventParticipantRepository eventParticipantRepository;
+    @Mock
+    private EventZoneRepository eventZoneRepository;
+    @Mock
     private EventPublicationRepository eventPublicationRepository;
     @Mock
     private OutboxRepository outboxRepository;
@@ -57,7 +68,8 @@ class EventRequestValidationTest {
     @BeforeEach
     void setUp() {
         eventService = spy(new EventService(
-                eventRepository, participantRepository, eventPublicationRepository, outboxRepository));
+                eventRepository, participantRepository, eventParticipantRepository, eventZoneRepository,
+                eventPublicationRepository, outboxRepository));
         mockMvc = MockMvcBuilders.standaloneSetup(
                 new EventController(eventService, jwtTokenProvider, new ObjectMapper()))
                 .build();
@@ -126,7 +138,8 @@ class EventRequestValidationTest {
                 .contentType(APPLICATION_JSON)
                 .content(body));
 
-        verify(eventRepository, never()).save(any(Event.class));
+        verify(eventRepository, never()).saveAndFlush(any(Event.class));
+        verifyNoInteractions(eventParticipantRepository, eventZoneRepository);
         verifyNoInteractions(participantRepository, eventPublicationRepository, outboxRepository);
     }
 
@@ -135,7 +148,7 @@ class EventRequestValidationTest {
         authenticateOwner();
         when(eventRepository.findByEventIdForUpdate("evt-1"))
                 .thenReturn(Optional.of(event("evt-1")));
-        when(eventRepository.save(any(Event.class)))
+        when(eventRepository.saveAndFlush(any(Event.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         mockMvc.perform(post("/api/v1/events")
@@ -150,16 +163,91 @@ class EventRequestValidationTest {
                         .content(eventRequest(validZone("0.005"))))
                 .andExpect(status().isOk());
 
-        ArgumentCaptor<Event> savedEvents = ArgumentCaptor.forClass(Event.class);
-        verify(eventRepository, org.mockito.Mockito.times(2)).save(savedEvents.capture());
-        assertEquals(new BigDecimal("0.01"), savedEvents.getAllValues().get(0).getZones().get(0).getPriceArs());
-        assertEquals(new BigDecimal("0.01"), savedEvents.getAllValues().get(1).getZones().get(0).getPriceArs());
+        ArgumentCaptor<EventZone> savedZones = ArgumentCaptor.forClass(EventZone.class);
+        InOrder order = inOrder(eventRepository, eventParticipantRepository, eventZoneRepository);
+        order.verify(eventRepository).saveAndFlush(any(Event.class));
+        order.verify(eventZoneRepository).save(savedZones.capture());
+        order.verify(eventRepository).saveAndFlush(any(Event.class));
+        order.verify(eventParticipantRepository).deleteById_EventId("evt-1");
+        order.verify(eventParticipantRepository).flush();
+        order.verify(eventZoneRepository).findByEventId("evt-1");
+        order.verify(eventZoneRepository).deleteAll(any());
+        order.verify(eventZoneRepository).flush();
+        order.verify(eventZoneRepository).save(savedZones.capture());
+        assertEquals(new BigDecimal("0.01"), savedZones.getAllValues().get(0).getPriceArs());
+        assertEquals(new BigDecimal("0.01"), savedZones.getAllValues().get(1).getPriceArs());
+    }
+
+    @Test
+    void updateReplacesParticipantsAndZonesAfterFlushingEvent() throws Exception {
+        authenticateOwner();
+        Event existing = event("evt-1");
+        EventZone oldZone = new EventZone("evt-1", "PLATEA", "NUMBERED", new BigDecimal("10.00"));
+        Participant participant = new Participant("Artista");
+        when(eventRepository.findByEventIdForUpdate("evt-1")).thenReturn(Optional.of(existing));
+        when(eventRepository.saveAndFlush(any(Event.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(participantRepository.findByNormalizedName("artista")).thenReturn(Optional.of(participant));
+        when(eventZoneRepository.findByEventId("evt-1")).thenReturn(List.of(oldZone));
+
+        String body = eventRequest("""
+                [{"zoneId":"PLATEA","priceARS":"10.00","type":"NUMBERED","seatNumbers":[1,2]}]
+                """).replace("\"participants\": []", "\"participants\": [\"Artista\"]");
+        mockMvc.perform(put("/api/v1/events/evt-1")
+                        .header("Authorization", "Bearer valid-token")
+                        .contentType(APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<EventParticipant> savedParticipant = ArgumentCaptor.forClass(EventParticipant.class);
+        ArgumentCaptor<EventZone> savedZone = ArgumentCaptor.forClass(EventZone.class);
+        InOrder order = inOrder(eventRepository, eventParticipantRepository, eventZoneRepository);
+        order.verify(eventRepository).saveAndFlush(existing);
+        order.verify(eventParticipantRepository).deleteById_EventId("evt-1");
+        order.verify(eventParticipantRepository).flush();
+        order.verify(eventParticipantRepository).save(savedParticipant.capture());
+        order.verify(eventZoneRepository).findByEventId("evt-1");
+        order.verify(eventZoneRepository).deleteAll(List.of(oldZone));
+        order.verify(eventZoneRepository).flush();
+        order.verify(eventZoneRepository).save(savedZone.capture());
+        assertEquals(participant.getId(), savedParticipant.getValue().getId().getParticipantId());
+        assertEquals("evt-1", savedParticipant.getValue().getId().getEventId());
+        assertEquals(List.of(1, 2), savedZone.getValue().getSeats().stream()
+                .map(seat -> seat.getId().getSeatNumber()).sorted().toList());
+    }
+
+    @Test
+    void createPersistsEventBeforeParticipantsAndNumberedZones() throws Exception {
+        authenticateOwner();
+        Participant participant = new Participant("Artista");
+        when(eventRepository.saveAndFlush(any(Event.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(participantRepository.findByNormalizedName("artista")).thenReturn(Optional.of(participant));
+        String body = eventRequest("""
+                [{"zoneId":"PLATEA","priceARS":"10.00","type":"NUMBERED","seatNumbers":[1,2]}]
+                """).replace("\"participants\": []", "\"participants\": [\"Artista\"]");
+
+        mockMvc.perform(post("/api/v1/events")
+                        .header("Authorization", "Bearer valid-token")
+                        .contentType(APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<Event> savedEvent = ArgumentCaptor.forClass(Event.class);
+        ArgumentCaptor<EventParticipant> savedParticipant = ArgumentCaptor.forClass(EventParticipant.class);
+        ArgumentCaptor<EventZone> savedZone = ArgumentCaptor.forClass(EventZone.class);
+        InOrder order = inOrder(eventRepository, eventParticipantRepository, eventZoneRepository);
+        order.verify(eventRepository).saveAndFlush(savedEvent.capture());
+        order.verify(eventParticipantRepository).save(savedParticipant.capture());
+        order.verify(eventZoneRepository).save(savedZone.capture());
+        assertEquals(savedEvent.getValue().getEventId(), savedParticipant.getValue().getId().getEventId());
+        assertEquals(savedEvent.getValue().getEventId(), savedZone.getValue().getEventId());
+        assertEquals(List.of(1, 2), savedZone.getValue().getSeats().stream()
+                .map(seat -> seat.getId().getSeatNumber()).sorted().toList());
     }
 
     @Test
     void persistenceFailureStillReturnsInternalError() throws Exception {
         authenticateOwner();
-        when(eventRepository.save(any(Event.class))).thenThrow(new IllegalStateException("database failure"));
+        when(eventRepository.saveAndFlush(any(Event.class))).thenThrow(new IllegalStateException("database failure"));
 
         mockMvc.perform(post("/api/v1/events")
                         .header("Authorization", "Bearer valid-token")

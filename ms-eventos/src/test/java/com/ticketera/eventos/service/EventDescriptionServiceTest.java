@@ -10,7 +10,9 @@ import com.ticketera.eventos.exception.EventNotFoundException;
 import com.ticketera.eventos.exception.EventStateConflictException;
 import com.ticketera.eventos.exception.InvalidRequestException;
 import com.ticketera.eventos.persistence.EventPublicationRepository;
+import com.ticketera.eventos.persistence.EventParticipantRepository;
 import com.ticketera.eventos.persistence.EventRepository;
+import com.ticketera.eventos.persistence.EventZoneRepository;
 import com.ticketera.eventos.persistence.OutboxRepository;
 import com.ticketera.eventos.persistence.ParticipantRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +23,8 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -35,6 +39,8 @@ import static org.mockito.Mockito.*;
 class EventDescriptionServiceTest {
     @Mock private EventRepository eventRepository;
     @Mock private ParticipantRepository participantRepository;
+    @Mock private EventParticipantRepository eventParticipantRepository;
+    @Mock private EventZoneRepository eventZoneRepository;
     @Mock private EventPublicationRepository publicationRepository;
     @Mock private OutboxRepository outboxRepository;
 
@@ -42,7 +48,8 @@ class EventDescriptionServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new EventService(eventRepository, participantRepository, publicationRepository, outboxRepository);
+        service = new EventService(eventRepository, participantRepository, eventParticipantRepository,
+                eventZoneRepository, publicationRepository, outboxRepository);
     }
 
     @ParameterizedTest
@@ -52,9 +59,6 @@ class EventDescriptionServiceTest {
         EventZone zone = new EventZone("evt-1", "PLATEA", "NUMBERED", new BigDecimal("45000.00"));
         ZoneSeat seat = new ZoneSeat(zone.getId(), 15);
         zone.getSeats().add(seat);
-        event.getZones().add(zone);
-        EventParticipant participant = new EventParticipant("evt-1", new Participant("Artista"));
-        event.getParticipants().add(participant);
         when(eventRepository.findByEventIdForUpdate("evt-1")).thenReturn(Optional.of(event));
         when(eventRepository.updateDescription(eq("evt-1"), eq("Nueva descripción"), any()))
                 .thenReturn(1);
@@ -72,15 +76,53 @@ class EventDescriptionServiceTest {
         assertEquals("Córdoba", event.getLocation());
         assertEquals("owner-1", event.getOwnerId());
         assertEquals(OffsetDateTime.parse("2026-12-15T21:00:00-03:00"), event.getStartsAt());
-        assertEquals(1, event.getParticipants().size());
-        assertTrue(event.getParticipants().contains(participant));
-        assertSame(zone, event.getZones().get(0));
         assertEquals(new BigDecimal("45000.00"), zone.getPriceArs());
         assertEquals("NUMBERED", zone.getTicketType());
         assertTrue(zone.getSeats().contains(seat));
         verify(eventRepository).updateDescription(eq("evt-1"), eq("Nueva descripción"), any(OffsetDateTime.class));
         verify(eventRepository, never()).save(any());
-        verifyNoInteractions(participantRepository, publicationRepository, outboxRepository);
+        verifyNoInteractions(participantRepository, eventParticipantRepository, eventZoneRepository,
+                publicationRepository, outboxRepository);
+    }
+
+    @Test
+    void detailReadsParticipantsButOnlyExposesZonesToOwnerOrAdministrator() {
+        Event event = event("PUBLICADO");
+        event.setStartsAt(OffsetDateTime.now().plusDays(1));
+        EventParticipant participant = new EventParticipant("evt-1", new Participant("Artista"));
+        EventZone zone = new EventZone("evt-1", "PLATEA", "NUMBERED", new BigDecimal("45000.00"));
+        zone.getSeats().add(new ZoneSeat(zone.getId(), 15));
+        when(eventRepository.findByEventId("evt-1")).thenReturn(Optional.of(event));
+        when(eventParticipantRepository.findById_EventId("evt-1")).thenReturn(List.of(participant));
+        when(eventZoneRepository.findByEventId("evt-1")).thenReturn(List.of(zone));
+
+        EventResponse publicResponse = service.getEventDetail("evt-1", null, List.of());
+        assertEquals(List.of("Artista"), publicResponse.getParticipants());
+        assertNull(publicResponse.getZones());
+        assertNull(publicResponse.getConfigurationVersion());
+        verifyNoInteractions(eventZoneRepository);
+
+        EventResponse ownerResponse = service.getEventDetail("evt-1", "owner-1", List.of("EVENT_OWNER"));
+        assertEquals(List.of("Artista"), ownerResponse.getParticipants());
+        assertEquals(2, ownerResponse.getConfigurationVersion());
+        assertEquals("PLATEA", ownerResponse.getZones().get(0).getZoneId());
+        assertEquals(List.of(15), ownerResponse.getZones().get(0).getSeatNumbers());
+        verify(eventZoneRepository).findByEventId("evt-1");
+    }
+
+    @Test
+    void listingLoadsParticipantsWithoutExposingZones() {
+        Event event = event("PUBLICADO");
+        EventParticipant participant = new EventParticipant("evt-1", new Participant("Artista"));
+        when(eventRepository.findPublicPublishedEvents(any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(event)));
+        when(eventParticipantRepository.findById_EventId("evt-1")).thenReturn(List.of(participant));
+
+        EventResponse response = service.listEvents(1, 10, null, List.of()).getContent().get(0);
+
+        assertEquals(List.of("Artista"), response.getParticipants());
+        assertNull(response.getZones());
+        verifyNoInteractions(eventZoneRepository);
     }
 
     @Test

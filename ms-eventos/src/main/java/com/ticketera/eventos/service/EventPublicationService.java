@@ -15,6 +15,7 @@ import com.ticketera.eventos.exception.EventStateConflictException;
 import com.ticketera.eventos.exception.InvalidInitializationResultException;
 import com.ticketera.eventos.persistence.EventPublicationRepository;
 import com.ticketera.eventos.persistence.EventRepository;
+import com.ticketera.eventos.persistence.EventZoneRepository;
 import com.ticketera.eventos.persistence.OutboxRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,7 @@ public class EventPublicationService {
     private static final int MAX_RETRY_NUMBER = 3;
 
     private final EventRepository eventRepository;
+    private final EventZoneRepository eventZoneRepository;
     private final EventPublicationRepository publicationRepository;
     private final OutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
@@ -50,6 +52,7 @@ public class EventPublicationService {
 
     public EventPublicationService(
             EventRepository eventRepository,
+            EventZoneRepository eventZoneRepository,
             EventPublicationRepository publicationRepository,
             OutboxRepository outboxRepository,
             ObjectMapper objectMapper,
@@ -58,6 +61,7 @@ public class EventPublicationService {
             @Value("${events.amqp.event-published-routing-key:event.published}") String eventPublishedRoutingKey,
             @Value("${events.amqp.dead-letter-routing-key:events.dlq}") String deadLetterRoutingKey) {
         this.eventRepository = eventRepository;
+        this.eventZoneRepository = eventZoneRepository;
         this.publicationRepository = publicationRepository;
         this.outboxRepository = outboxRepository;
         this.objectMapper = objectMapper;
@@ -341,7 +345,7 @@ public class EventPublicationService {
 
     private InitializationCommand commandFor(Event event, EventPublication publication) {
         List<InitializationCommand.ZoneData> zones = new ArrayList<>();
-        for (EventZone zone : event.getZones()) {
+        for (EventZone zone : eventZoneRepository.findByEventId(event.getEventId())) {
             if ("NUMBERED".equals(zone.getTicketType())) {
                 List<Integer> seats = zone.getSeats().stream()
                         .map(seat -> seat.getId().getSeatNumber())

@@ -14,6 +14,7 @@ import com.ticketera.eventos.exception.EventNotFoundException;
 import com.ticketera.eventos.exception.EventStateConflictException;
 import com.ticketera.eventos.persistence.EventPublicationRepository;
 import com.ticketera.eventos.persistence.EventRepository;
+import com.ticketera.eventos.persistence.EventZoneRepository;
 import com.ticketera.eventos.persistence.OutboxRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,8 @@ class EventPublicationServiceTest {
     @Mock
     private EventRepository eventRepository;
     @Mock
+    private EventZoneRepository eventZoneRepository;
+    @Mock
     private EventPublicationRepository publicationRepository;
     @Mock
     private OutboxRepository outboxRepository;
@@ -49,6 +52,7 @@ class EventPublicationServiceTest {
     void setUp() {
         service = new EventPublicationService(
                 eventRepository,
+                eventZoneRepository,
                 publicationRepository,
                 outboxRepository,
                 new ObjectMapper(),
@@ -66,11 +70,10 @@ class EventPublicationServiceTest {
         EventZone numberedZone = new EventZone(
                 "evt-1", "PLATEA", "NUMBERED", new BigDecimal("45000.00"));
         numberedZone.getSeats().add(new ZoneSeat(numberedZone.getId(), 15));
-        event.getZones().add(numberedZone);
         EventZone generalZone = new EventZone(
                 "evt-1", "CAMPO", "UNNUMBERED", new BigDecimal("30000.00"));
         generalZone.setCapacity(500);
-        event.getZones().add(generalZone);
+        when(eventZoneRepository.findByEventId("evt-1")).thenReturn(List.of(numberedZone, generalZone));
         when(eventRepository.findByEventIdForUpdate("evt-1")).thenReturn(Optional.of(event));
         when(publicationRepository
                 .findByEventIdAndConfigurationVersionOrderByCreatedAtDesc("evt-1", 1))

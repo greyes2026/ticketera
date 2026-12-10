@@ -7,10 +7,14 @@ import com.ticketera.ventas.service.SalesCloseService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -24,20 +28,23 @@ public class PurchasesController {
     private final SalesCloseService salesCloseService;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
     private final ObjectMapper objectMapper;
+    private final String configuredServiceToken;
 
     public PurchasesController(PurchaseService purchaseService,
                               SalesCloseService salesCloseService,
-                              IdempotencyKeyRepository idempotencyKeyRepository) {
+                              IdempotencyKeyRepository idempotencyKeyRepository,
+                              @Value("${service.token:}") String configuredServiceToken) {
         this.purchaseService = purchaseService;
         this.salesCloseService = salesCloseService;
         this.idempotencyKeyRepository = idempotencyKeyRepository;
         this.objectMapper = new ObjectMapper();
+        this.configuredServiceToken = configuredServiceToken;
     }
 
     @PostMapping("/purchases")
     public ResponseEntity<?> createPurchase(
             @RequestBody PurchaseRequest request,
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            Authentication authentication,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
 
@@ -45,22 +52,17 @@ public class PurchasesController {
             correlationId = UUID.randomUUID().toString();
         }
 
-        // Validate authentication and extract client ID
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication.getName() == null || authentication.getName().isBlank()) {
             ErrorResponse error = new ErrorResponse("UNAUTHORIZED", "Credenciales inválidas o ausentes.", correlationId);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
         }
+
+        String clientId = authentication.getName();
 
         if (idempotencyKey == null || idempotencyKey.isEmpty()) {
             ErrorResponse error = new ErrorResponse("INVALID_REQUEST", "Solicitud inválida.", correlationId);
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
-        }
-
-        // For now, mock JWT extraction - will be integrated with real JWT validation
-        String clientId = extractClientIdFromJwt(authHeader);
-        if (clientId == null) {
-            ErrorResponse error = new ErrorResponse("UNAUTHORIZED", "Credenciales inválidas o ausentes.", correlationId);
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
         }
 
         try {
@@ -163,14 +165,7 @@ public class PurchasesController {
     public ResponseEntity<?> closeSales(
             @PathVariable String eventId,
             @RequestBody SalesCloseRequest request,
-            @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestHeader(value = "X-Service-Token", required = false) String serviceToken) {
-
-        // Validate authentication
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            ErrorResponse error = new ErrorResponse("UNAUTHORIZED", "Credenciales inválidas o ausentes.", "");
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
-        }
 
         if (serviceToken == null || serviceToken.isEmpty()) {
             ErrorResponse error = new ErrorResponse("UNAUTHORIZED", "Credenciales inválidas o ausentes.", "");
@@ -223,31 +218,14 @@ public class PurchasesController {
         }
     }
 
-    private String extractClientIdFromJwt(String authHeader) {
-        // Extract Bearer token
-        String token = authHeader.substring("Bearer ".length());
-
-        // Derive a stable client ID from the token using a hash
-        // This ensures the same token always produces the same client ID
-        try {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            StringBuilder hexString = new StringBuilder();
-            for (byte b : digest) {
-                String hex = Integer.toHexString(0xff & b);
-                if (hex.length() == 1) hexString.append('0');
-                hexString.append(hex);
-            }
-            return "client-" + hexString.toString().substring(0, 16);
-        } catch (Exception e) {
-            // Fallback: use first 32 chars of token hash
-            return "client-" + Integer.toHexString(token.hashCode());
-        }
-    }
-
     private boolean validateServiceToken(String serviceToken) {
-        // For now, accept any non-empty token - will be replaced with real validation
-        return !serviceToken.isEmpty();
+        if (configuredServiceToken == null || configuredServiceToken.isBlank()
+                || serviceToken == null || serviceToken.isBlank()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                configuredServiceToken.getBytes(StandardCharsets.UTF_8),
+                serviceToken.getBytes(StandardCharsets.UTF_8));
     }
 
     private Object waitForIdempotentResult(String clientId, String idempotencyKey, long timeoutMs) {

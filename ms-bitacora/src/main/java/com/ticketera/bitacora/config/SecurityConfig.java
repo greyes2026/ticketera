@@ -19,8 +19,9 @@ import java.security.PublicKey;
 
 /**
  * Cadena de seguridad de Bitácora: sin sesión, sin HTTP Basic ni formulario, autenticación solo con JWT RS256
- * (tarea 4.3). Bitácora no tiene rutas públicas: todas exigen un JWT válido (si no, 401 UNAUTHORIZED) y la
- * consulta administrativa exige además el rol {@code ADMINISTRADOR} (si no, 403 FORBIDDEN).
+ * (tarea 4.3). Solo el health check de Actuator es público; las rutas de la API exigen un JWT válido
+ * (si no, 401 UNAUTHORIZED) y la consulta administrativa exige además el rol {@code ADMINISTRADOR}
+ * (si no, 403 FORBIDDEN).
  */
 @Configuration
 public class SecurityConfig {
@@ -42,6 +43,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint(new ApiAuthenticationEntryPoint(objectMapper))
                         .accessDeniedHandler(new ApiAccessDeniedHandler(objectMapper)))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers(AUDIT_LOGS_PATH).hasRole("ADMINISTRADOR")
                         .anyRequest().authenticated());
         return http.build();

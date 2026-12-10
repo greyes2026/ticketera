@@ -1,6 +1,7 @@
 package com.ticketera.ventas.config;
 
 import org.springframework.amqp.core.*;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,6 +23,12 @@ public class SalesAmqpConfiguration {
     @Value("${ventas.amqp.initialization-result-routing-key:inventory.initialization.result}")
     private String initializationResultRoutingKey;
 
+    @Value("${ventas.amqp.event-published-queue:sales.event.published}")
+    private String eventPublishedQueue;
+
+    @Value("${ventas.amqp.event-published-routing-key:event.published}")
+    private String eventPublishedRoutingKey;
+
     @Value("${ventas.amqp.dead-letter-exchange:dlx.mvp.events}")
     private String deadLetterExchange;
 
@@ -42,10 +49,29 @@ public class SalesAmqpConfiguration {
     }
 
     @Bean
-    public Binding initializationCommandBinding(Queue initializationCommandQueue, DirectExchange publicationExchange) {
+    public Binding initializationCommandBinding(
+            @Qualifier("initializationCommandQueue") Queue initializationCommandQueue,
+            DirectExchange publicationExchange) {
         return BindingBuilder.bind(initializationCommandQueue)
                 .to(publicationExchange)
                 .with(initializationCommandRoutingKey);
+    }
+
+    @Bean
+    public Queue eventPublishedQueue() {
+        return QueueBuilder.durable(eventPublishedQueue)
+                .withArgument("x-dead-letter-exchange", deadLetterExchange)
+                .withArgument("x-dead-letter-routing-key", deadLetterRoutingKey)
+                .build();
+    }
+
+    @Bean
+    public Binding eventPublishedBinding(
+            @Qualifier("eventPublishedQueue") Queue eventPublishedQueue,
+            DirectExchange publicationExchange) {
+        return BindingBuilder.bind(eventPublishedQueue)
+                .to(publicationExchange)
+                .with(eventPublishedRoutingKey);
     }
 
     @Bean

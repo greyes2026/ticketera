@@ -51,6 +51,8 @@ ventas:
     initialization-command-queue: ${SALES_INITIALIZATION_QUEUE:sales.inventory.initialize}
     initialization-command-routing-key: ${SALES_INITIALIZATION_ROUTING_KEY:inventory.initialize}
     initialization-result-routing-key: ${SALES_RESULT_ROUTING_KEY:inventory.initialization.result}
+    event-published-queue: ${SALES_EVENT_PUBLISHED_QUEUE:sales.event.published}
+    event-published-routing-key: ${SALES_EVENT_PUBLISHED_ROUTING_KEY:event.published}
     dead-letter-exchange: ${SALES_DLX:dlx.mvp.events}
     dead-letter-routing-key: ${SALES_DLX_ROUTING_KEY:events.dlq}
   outbox:
