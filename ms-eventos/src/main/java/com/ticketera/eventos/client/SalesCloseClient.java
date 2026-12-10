@@ -10,6 +10,9 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import java.net.URI;
 
 @Service
 public class SalesCloseClient {
@@ -22,7 +25,7 @@ public class SalesCloseClient {
 
     public SalesCloseClient(
             RestClient restClient,
-            @Value("${sales.base-url:http://localhost:8081}") String salesBaseUrl,
+            @Value("${sales.base-url}") String salesBaseUrl,
             @Value("${service.token:}") String serviceToken) {
         this.restClient = restClient;
         this.salesBaseUrl = salesBaseUrl;
@@ -31,11 +34,14 @@ public class SalesCloseClient {
 
     public SalesCloseResponse close(String eventId, Integer configurationVersion, String authorizationHeader) {
         validateCredentials(authorizationHeader);
-        
-        String url = salesBaseUrl + "/api/v1/internal/events/" + eventId + "/sales-close";
         SalesCloseRequest request = new SalesCloseRequest(configurationVersion);
 
         try {
+            URI url = UriComponentsBuilder.fromUriString(salesBaseUrl)
+                    .pathSegment("api", "v1", "internal", "events", "{eventId}", "sales-close")
+                    .encode()
+                    .buildAndExpand(eventId)
+                    .toUri();
             SalesCloseResponse response = restClient
                     .post()
                     .uri(url)
