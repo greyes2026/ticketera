@@ -40,6 +40,7 @@ public class PurchaseService {
     private final InventoryZoneRepository inventoryZoneRepository;
     private final NumberedSeatRepository numberedSeatRepository;
     private final IdempotencyService idempotencyService;
+    private final EventExistenceVerificationService eventExistenceVerificationService;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
     private final String paymentSimulatorRejectEventId;
@@ -50,6 +51,7 @@ public class PurchaseService {
                           InventoryZoneRepository inventoryZoneRepository,
                           NumberedSeatRepository numberedSeatRepository,
                           IdempotencyService idempotencyService,
+                          EventExistenceVerificationService eventExistenceVerificationService,
                           ObjectMapper objectMapper,
                           TransactionTemplate transactionTemplate,
                           @Value("${ventas.payment.simulator.reject-event-id:}") String paymentSimulatorRejectEventId) {
@@ -59,6 +61,7 @@ public class PurchaseService {
         this.inventoryZoneRepository = inventoryZoneRepository;
         this.numberedSeatRepository = numberedSeatRepository;
         this.idempotencyService = idempotencyService;
+        this.eventExistenceVerificationService = eventExistenceVerificationService;
         this.objectMapper = objectMapper;
         this.transactionTemplate = transactionTemplate;
         this.paymentSimulatorRejectEventId = paymentSimulatorRejectEventId;
@@ -84,8 +87,9 @@ public class PurchaseService {
                 ? request.getZones() : new ArrayList<>();
 
         // 3. Reservar PROCESSING en transacción independiente (REQUIRES_NEW)
-        boolean reserved = idempotencyService.reserveProcessing(clientId, idempotencyKey, request, correlationId);
-        if (!reserved) {
+        Optional<UUID> reservationId = idempotencyService.reserveProcessing(
+                clientId, idempotencyKey, request, correlationId);
+        if (reservationId.isEmpty()) {
             Optional<IdempotencyKey> retryKey = idempotencyService.checkExisting(clientId, idempotencyKey);
             if (retryKey.isPresent()) {
                 return resolveExistingKey(retryKey.get(), serializedRequest, request);
@@ -100,7 +104,26 @@ public class PurchaseService {
             );
         } catch (PurchaseException pe) {
             // La transacción de compra ya hizo rollback al salir de transactionTemplate.execute(...)
-            persistFunctionalRejection(clientId, idempotencyKey, pe, correlationId);
+            if ("SERVICE_UNAVAILABLE".equals(pe.getCode())) {
+                boolean released = idempotencyService.releaseProcessing(
+                        reservationId.get(), clientId, idempotencyKey);
+                if (!released) {
+                    Optional<IdempotencyKey> currentKey =
+                            idempotencyService.checkExisting(clientId, idempotencyKey);
+                    if (currentKey.isEmpty()) {
+                        throw pe;
+                    }
+                    IdempotencyKey current = currentKey.get();
+                    if (!reservationId.get().equals(current.getId())
+                            || !"PROCESSING".equals(current.getResponseStatus())) {
+                        return resolveExistingKey(current, serializedRequest, request);
+                    }
+                    throw new PurchaseException(
+                            "INTERNAL_ERROR", "No se pudo liberar la reserva de idempotencia.");
+                }
+            } else {
+                persistFunctionalRejection(clientId, idempotencyKey, pe, correlationId);
+            }
             throw pe;
         } catch (RuntimeException ex) {
             idempotencyService.storeError(clientId, idempotencyKey, "INTERNAL_ERROR", "Error interno.");
@@ -116,7 +139,19 @@ public class PurchaseService {
         Integer currentMaxVersion = inventoryConfigRepository
                 .findMaxConfigurationVersionByEventId(request.getEventId())
                 .orElse(null);
-        if (currentMaxVersion == null || !currentMaxVersion.equals(request.getConfigurationVersion())) {
+        if (currentMaxVersion == null) {
+            EventExistenceVerificationService.EventExistence existence;
+            try {
+                existence = eventExistenceVerificationService.verifyEventExists(request.getEventId());
+            } catch (EventExistenceVerificationService.EventExistenceVerificationException e) {
+                throw new PurchaseException("SERVICE_UNAVAILABLE", e.getMessage());
+            }
+            if (!existence.exists()) {
+                throw new PurchaseException("EVENT_NOT_FOUND", "Evento no encontrado.");
+            }
+            throw new PurchaseException("SALE_NOT_OPEN", "Las ventas del evento no están abiertas.");
+        }
+        if (!currentMaxVersion.equals(request.getConfigurationVersion())) {
             throw new PurchaseException("CONFIGURATION_VERSION_MISMATCH",
                     "La versión de inventario no está vigente.");
         }
@@ -130,7 +165,10 @@ public class PurchaseService {
             throw new PurchaseException("SALE_NOT_OPEN", "Las ventas del evento no están abiertas.");
         }
 
-        if (inventory.getStartsAt() != null && OffsetDateTime.now().isAfter(inventory.getStartsAt())) {
+        if (inventory.getStartsAt() == null) {
+            throw new PurchaseException("SERVICE_UNAVAILABLE", "No se pudo determinar el inicio del evento.");
+        }
+        if (!OffsetDateTime.now().isBefore(inventory.getStartsAt())) {
             throw new PurchaseException("SALE_NOT_OPEN", "Las ventas del evento no están abiertas.");
         }
 

@@ -51,12 +51,11 @@ public class AvailabilityService {
 
         InventoryConfiguration config = configOpt.get();
 
-        // Check if event has started: now >= startsAt
-        // For this check, we need to verify with the Events service
-        // The event start time is stored in ms-eventos, not in ms-ventas
-        // Therefore, we need to call an endpoint to get the event details
-        boolean eventAlreadyStarted = eventExistenceVerificationService.hasEventStarted(eventId);
-        if (eventAlreadyStarted) {
+        OffsetDateTime startsAt = config.getStartsAt();
+        if (startsAt == null) {
+            throw new AvailabilityException("SERVICE_UNAVAILABLE", "No se pudo determinar el inicio del evento.");
+        }
+        if (!OffsetDateTime.now().isBefore(startsAt)) {
             throw new AvailabilityException("EVENT_ALREADY_STARTED", "Existe una versión de inventario operativa y now >= startsAt, incluido el instante de inicio.");
         }
 

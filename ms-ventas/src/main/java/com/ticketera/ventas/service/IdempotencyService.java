@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class IdempotencyService {
@@ -36,22 +37,28 @@ public class IdempotencyService {
      * Captura DataIntegrityViolationException fuera de la transacción de escritura
      * para no dejar una transacción marcada como rollback-only.
      */
-    public boolean reserveProcessing(String clientId, String idempotencyKey,
-                                     PurchaseRequest request, String correlationId) {
+    public Optional<UUID> reserveProcessing(String clientId, String idempotencyKey,
+                                            PurchaseRequest request, String correlationId) {
         if (idempotencyKeyRepository.findByClientIdAndKey(clientId, idempotencyKey).isPresent()) {
-            return false;
+            return Optional.empty();
         }
 
         try {
-            return reservationWriter.insertProcessing(
+            return Optional.ofNullable(reservationWriter.insertProcessing(
                     clientId,
                     idempotencyKey,
                     toJson(request),
                     correlationId
-            );
+            ));
         } catch (DataIntegrityViolationException ex) {
-            return false;
+            return Optional.empty();
         }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean releaseProcessing(UUID reservationId, String clientId, String idempotencyKey) {
+        return idempotencyKeyRepository.deleteProcessingReservation(
+                reservationId, clientId, idempotencyKey) == 1;
     }
 
     /**
@@ -130,10 +137,10 @@ class IdempotencyReservationWriter {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean insertProcessing(String clientId, String idempotencyKey,
-                                    String requestContent, String correlationId) {
+    public UUID insertProcessing(String clientId, String idempotencyKey,
+                                 String requestContent, String correlationId) {
         if (idempotencyKeyRepository.findByClientIdAndKey(clientId, idempotencyKey).isPresent()) {
-            return false;
+            return null;
         }
 
         IdempotencyKey key = new IdempotencyKey();
@@ -145,6 +152,6 @@ class IdempotencyReservationWriter {
         key.setProcessingStartedAt(OffsetDateTime.now());
 
         idempotencyKeyRepository.saveAndFlush(key);
-        return true;
+        return key.getId();
     }
 }

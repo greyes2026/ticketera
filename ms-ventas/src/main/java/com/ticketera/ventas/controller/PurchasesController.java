@@ -77,8 +77,20 @@ public class PurchasesController {
             // If response is null, we're waiting for the original request
             if (response == null) {
                 // Wait for the result with an acotted timeout
-                Object waitedResult = waitForIdempotentResult(clientId, idempotencyKey, 10000); // 10 second timeout
+                IdempotentWaitResult waitResult =
+                        waitForIdempotentResult(clientId, idempotencyKey, 10000); // 10 second timeout
 
+                if (waitResult.reservationReleased()) {
+                    ErrorResponse error = new ErrorResponse(
+                            "SERVICE_UNAVAILABLE",
+                            "No se pudo verificar la existencia del evento.",
+                            correlationId);
+                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                            .header("Retry-After", "5")
+                            .body(error);
+                }
+
+                Object waitedResult = waitResult.response();
                 if (waitedResult == null) {
                     // Timeout: return 202 IDEMPOTENCY_REQUEST_IN_PROGRESS
                     IdempotencyProgressResponse progressResponse = new IdempotencyProgressResponse(
@@ -138,6 +150,9 @@ public class PurchasesController {
                     break;
                 case "EVENT_NOT_FOUND":
                     status = HttpStatus.NOT_FOUND;
+                    break;
+                case "SERVICE_UNAVAILABLE":
+                    status = HttpStatus.SERVICE_UNAVAILABLE;
                     break;
                 default:
                     status = HttpStatus.INTERNAL_SERVER_ERROR;
@@ -228,7 +243,8 @@ public class PurchasesController {
                 serviceToken.getBytes(StandardCharsets.UTF_8));
     }
 
-    private Object waitForIdempotentResult(String clientId, String idempotencyKey, long timeoutMs) {
+    private IdempotentWaitResult waitForIdempotentResult(
+            String clientId, String idempotencyKey, long timeoutMs) {
         long startTime = System.currentTimeMillis();
         long checkInterval = 100; // Check every 100ms
 
@@ -237,87 +253,51 @@ public class PurchasesController {
                 Thread.sleep(checkInterval);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                return null;
+                return new IdempotentWaitResult(null, false);
             }
 
             // Check if the original request has finished
             Optional<com.ticketera.ventas.domain.IdempotencyKey> key =
                     idempotencyKeyRepository.findByClientIdAndKey(clientId, idempotencyKey);
 
+            if (key.isEmpty()) {
+                return new IdempotentWaitResult(null, true);
+            }
             if (key.isPresent() && !"PROCESSING".equals(key.get().getResponseStatus())) {
-                // Result is ready
-                if ("SUCCESS".equals(key.get().getResponseStatus())) {
-                    try {
-                        return objectMapper.readValue(key.get().getResponseContent(), PurchaseResponse.class);
-                    } catch (Exception e) {
-                        logger.error("Error parsing cached response", e);
-                        return null;
-                    }
-                } else if ("INVENTORY_UNAVAILABLE".equals(key.get().getResponseStatus())) {
-                    try {
-                        // Parse the error with details
-                        com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(key.get().getResponseContent());
-                        if (node.has("details")) {
-                            ErrorResponseWithDetails error = objectMapper.readValue(key.get().getResponseContent(), ErrorResponseWithDetails.class);
-                            return error;
-                        } else {
-                            ErrorResponse error = objectMapper.readValue(key.get().getResponseContent(), ErrorResponse.class);
-                            return error;
-                        }
-                    } catch (Exception e) {
-                        logger.error("Error parsing cached error response", e);
-                        return null;
-                    }
-                } else {
-                    // Other error result
-                    try {
-                        ErrorResponse error = objectMapper.readValue(key.get().getResponseContent(), ErrorResponse.class);
-                        return error;
-                    } catch (Exception e) {
-                        logger.error("Error parsing cached error response", e);
-                        return null;
-                    }
-                }
+                return new IdempotentWaitResult(readIdempotentResult(key.get()), false);
             }
         }
 
         // Timeout reached - check one more time before returning
         Optional<com.ticketera.ventas.domain.IdempotencyKey> key =
                 idempotencyKeyRepository.findByClientIdAndKey(clientId, idempotencyKey);
-        if (key.isPresent() && !"PROCESSING".equals(key.get().getResponseStatus())) {
-            if ("SUCCESS".equals(key.get().getResponseStatus())) {
-                try {
-                    return objectMapper.readValue(key.get().getResponseContent(), PurchaseResponse.class);
-                } catch (Exception e) {
-                    logger.error("Error parsing cached response", e);
-                    return null;
-                }
-            } else if ("INVENTORY_UNAVAILABLE".equals(key.get().getResponseStatus())) {
-                try {
-                    com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(key.get().getResponseContent());
-                    if (node.has("details")) {
-                        ErrorResponseWithDetails error = objectMapper.readValue(key.get().getResponseContent(), ErrorResponseWithDetails.class);
-                        return error;
-                    } else {
-                        ErrorResponse error = objectMapper.readValue(key.get().getResponseContent(), ErrorResponse.class);
-                        return error;
-                    }
-                } catch (Exception e) {
-                    logger.error("Error parsing cached error response", e);
-                    return null;
-                }
-            } else {
-                try {
-                    ErrorResponse error = objectMapper.readValue(key.get().getResponseContent(), ErrorResponse.class);
-                    return error;
-                } catch (Exception e) {
-                    logger.error("Error parsing cached error response", e);
-                    return null;
+        if (key.isEmpty()) {
+            return new IdempotentWaitResult(null, true);
+        }
+        if (!"PROCESSING".equals(key.get().getResponseStatus())) {
+            return new IdempotentWaitResult(readIdempotentResult(key.get()), false);
+        }
+        return new IdempotentWaitResult(null, false);
+    }
+
+    private Object readIdempotentResult(com.ticketera.ventas.domain.IdempotencyKey key) {
+        try {
+            if ("SUCCESS".equals(key.getResponseStatus())) {
+                return objectMapper.readValue(key.getResponseContent(), PurchaseResponse.class);
+            }
+            if ("INVENTORY_UNAVAILABLE".equals(key.getResponseStatus())) {
+                com.fasterxml.jackson.databind.JsonNode node =
+                        objectMapper.readTree(key.getResponseContent());
+                if (node.has("details")) {
+                    return objectMapper.readValue(
+                            key.getResponseContent(), ErrorResponseWithDetails.class);
                 }
             }
+            return objectMapper.readValue(key.getResponseContent(), ErrorResponse.class);
+        } catch (Exception e) {
+            logger.error("Error parsing cached idempotency response", e);
+            return null;
         }
-
-        return null;
     }
 
     private HttpStatus mapErrorCodeToStatus(String code) {
@@ -333,9 +313,14 @@ public class PurchasesController {
                 return HttpStatus.UNPROCESSABLE_ENTITY;
             case "EVENT_NOT_FOUND":
                 return HttpStatus.NOT_FOUND;
+            case "SERVICE_UNAVAILABLE":
+                return HttpStatus.SERVICE_UNAVAILABLE;
             default:
                 return HttpStatus.INTERNAL_SERVER_ERROR;
         }
+    }
+
+    private record IdempotentWaitResult(Object response, boolean reservationReleased) {
     }
 
     public static class IdempotencyProgressResponse {
