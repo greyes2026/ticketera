@@ -243,6 +243,37 @@ public class InventoryTransactionHelper {
         );
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public InitializationResult persistRejection(InitializationCommand command, String reason, String message) {
+        InitializationHistory rejection = new InitializationHistory();
+        rejection.setEventId(command.eventId());
+        rejection.setConfigurationVersion(command.configurationVersion());
+        rejection.setAttemptId(command.attemptId());
+        rejection.setRetryNumber(command.retryNumber());
+        rejection.setCorrelationId(command.correlationId());
+        rejection.setStatus("REJECTED");
+        rejection.setReason(reason);
+        rejection.setMessage(message);
+        historyRepository.save(rejection);
+
+        try {
+            persistResultInOutbox(command, "REJECTED", reason, message);
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException("Failed to persist rejection to outbox", e);
+        }
+
+        return new InitializationResult(
+                command.eventId(),
+                command.configurationVersion(),
+                command.attemptId(),
+                command.correlationId(),
+                command.retryNumber(),
+                "REJECTED",
+                reason,
+                message
+        );
+    }
+
     private void validateCommand(InitializationCommand command) throws ValidationException {
         if (command.zones() == null || command.zones().isEmpty()) {
             throw new ValidationException("Lista de zonas vacía");

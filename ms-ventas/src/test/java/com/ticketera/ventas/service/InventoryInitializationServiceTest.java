@@ -2,8 +2,6 @@ package com.ticketera.ventas.service;
 
 import com.ticketera.ventas.dto.InitializationCommand;
 import com.ticketera.ventas.dto.InitializationResult;
-import com.ticketera.ventas.persistence.InitializationHistoryRepository;
-import com.ticketera.ventas.persistence.OutboxRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,12 +35,6 @@ class InventoryInitializationServiceTest {
 
     @Mock
     private InventoryTransactionHelper transactionHelper;
-
-    @Mock
-    private InitializationHistoryRepository historyRepository;
-
-    @Mock
-    private OutboxRepository outboxRepository;
 
     @InjectMocks
     private InventoryInitializationService service;
@@ -114,13 +106,15 @@ class InventoryInitializationServiceTest {
 
         when(transactionHelper.performInitialization(command))
                 .thenThrow(new ValidationException("Lista de zonas vacía"));
+        when(transactionHelper.persistRejection(command, "INVALID_CONFIGURATION", "Lista de zonas vacía"))
+                .thenReturn(new InitializationResult(eventId, configVersion, attemptId, correlationId,
+                        retryNumber, "REJECTED", "INVALID_CONFIGURATION", "Lista de zonas vacía"));
 
         InitializationResult result = service.process(command);
 
         assertEquals("REJECTED", result.status());
         assertEquals("INVALID_CONFIGURATION", result.reason());
-        verify(historyRepository, times(1)).save(any());
-        verify(outboxRepository, times(1)).save(any());
+        verify(transactionHelper).persistRejection(command, "INVALID_CONFIGURATION", "Lista de zonas vacía");
         verify(transactionHelper, never()).persistTechnicalError(any(), any());
     }
 
@@ -180,13 +174,29 @@ class InventoryInitializationServiceTest {
 
         when(transactionHelper.performInitialization(command))
                 .thenThrow(new ValidationException("No se puede cambiar la configuración. Existen ventas de la versión anterior."));
+        when(transactionHelper.persistRejection(command, "INVALID_CONFIGURATION", "No se puede cambiar la configuración. Existen ventas de la versión anterior."))
+                .thenReturn(new InitializationResult(eventId, 2, attemptId, correlationId,
+                        retryNumber, "REJECTED", "INVALID_CONFIGURATION", "No se puede cambiar la configuración. Existen ventas de la versión anterior."));
 
         InitializationResult result = service.process(command);
 
         assertEquals("REJECTED", result.status());
         assertEquals("INVALID_CONFIGURATION", result.reason());
-        verify(historyRepository, times(1)).save(any());
-        verify(outboxRepository, times(1)).save(any());
+        verify(transactionHelper).persistRejection(command, "INVALID_CONFIGURATION", "No se puede cambiar la configuración. Existen ventas de la versión anterior.");
+    }
+
+    @Test
+    void testPersistRejectionFailurePropagates() throws ValidationException {
+        InitializationCommand command = new InitializationCommand(eventId, configVersion, attemptId,
+                correlationId, retryNumber,
+                new InitializationCommand.EventData("Event Name", "2026-01-01T10:00:00Z", "Location"),
+                java.util.Collections.emptyList());
+        when(transactionHelper.performInitialization(command))
+                .thenThrow(new ValidationException("Lista de zonas vacía"));
+        when(transactionHelper.persistRejection(any(), any(), any()))
+                .thenThrow(new RuntimeException("outbox down"));
+
+        assertThrows(RuntimeException.class, () -> service.process(command));
     }
 
     @Test

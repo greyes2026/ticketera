@@ -2,8 +2,6 @@ package com.ticketera.ventas.service;
 
 import com.ticketera.ventas.dto.InitializationCommand;
 import com.ticketera.ventas.dto.InitializationResult;
-import com.ticketera.ventas.persistence.InitializationHistoryRepository;
-import com.ticketera.ventas.persistence.OutboxRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -13,16 +11,9 @@ public class InventoryInitializationService {
     private static final Logger logger = LoggerFactory.getLogger(InventoryInitializationService.class);
 
     private final InventoryTransactionHelper transactionHelper;
-    private final InitializationHistoryRepository historyRepository;
-    private final OutboxRepository outboxRepository;
 
-    public InventoryInitializationService(
-            InventoryTransactionHelper transactionHelper,
-            InitializationHistoryRepository historyRepository,
-            OutboxRepository outboxRepository) {
+    public InventoryInitializationService(InventoryTransactionHelper transactionHelper) {
         this.transactionHelper = transactionHelper;
-        this.historyRepository = historyRepository;
-        this.outboxRepository = outboxRepository;
     }
 
     public InitializationResult process(InitializationCommand command) {
@@ -56,60 +47,10 @@ public class InventoryInitializationService {
 
     private InitializationResult recordAndReturnRejection(InitializationCommand command, String reason, String message) {
         try {
-            var rejection = new com.ticketera.ventas.domain.InitializationHistory();
-            rejection.setEventId(command.eventId());
-            rejection.setConfigurationVersion(command.configurationVersion());
-            rejection.setAttemptId(command.attemptId());
-            rejection.setRetryNumber(command.retryNumber());
-            rejection.setCorrelationId(command.correlationId());
-            rejection.setStatus("REJECTED");
-            rejection.setReason(reason);
-            rejection.setMessage(message);
-            historyRepository.save(rejection);
-
-            persistResultInOutbox(command, "REJECTED", reason, message);
-
-            return new InitializationResult(
-                    command.eventId(),
-                    command.configurationVersion(),
-                    command.attemptId(),
-                    command.correlationId(),
-                    command.retryNumber(),
-                    "REJECTED",
-                    reason,
-                    message
-            );
+            return transactionHelper.persistRejection(command, reason, message);
         } catch (Exception e) {
             logger.error("Failed to record rejection: {}", e.getMessage(), e);
             throw new RuntimeException("Failed to record rejection", e);
-        }
-    }
-
-    private void persistResultInOutbox(InitializationCommand command, String status, String reason, String message) {
-        try {
-            InitializationResult result = new InitializationResult(
-                    command.eventId(),
-                    command.configurationVersion(),
-                    command.attemptId(),
-                    command.correlationId(),
-                    command.retryNumber(),
-                    status,
-                    reason,
-                    message
-            );
-
-            var outboxEntry = new com.ticketera.ventas.domain.Outbox();
-            outboxEntry.setEventId(command.eventId());
-            outboxEntry.setCorrelationId(command.correlationId());
-            outboxEntry.setMessageType("InitializationResult");
-            outboxEntry.setRoutingKey("inventory.initialization.result");
-            outboxEntry.setMessagePayload(new com.fasterxml.jackson.databind.ObjectMapper()
-                    .writeValueAsString(result));
-            outboxEntry.setPublished(false);
-            outboxRepository.save(outboxEntry);
-        } catch (Exception e) {
-            logger.error("Failed to persist result to outbox: {}", e.getMessage(), e);
-            throw new RuntimeException("Outbox persistence failed", e);
         }
     }
 }
