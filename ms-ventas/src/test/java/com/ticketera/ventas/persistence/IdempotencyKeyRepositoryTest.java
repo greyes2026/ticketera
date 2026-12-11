@@ -47,6 +47,35 @@ class IdempotencyKeyRepositoryTest {
         assertTrue(repository.findById(laterReservation.getId()).isPresent());
     }
 
+    @Test
+    void recuperacionMasivaEliminaSoloReservasProcessing() {
+        String clientId = UUID.randomUUID().toString();
+
+        IdempotencyKey abandoned1 = save(
+                clientId, "abandoned-1", "PROCESSING");
+        IdempotencyKey abandoned2 = save(
+                clientId, "abandoned-2", "PROCESSING");
+        IdempotencyKey completed = save(
+                clientId, "completed", "SUCCESS");
+        IdempotencyKey rejected = save(
+                clientId, "rejected", "SALE_NOT_OPEN");
+
+        int deleted = repository.deleteAllProcessingReservations();
+
+        assertEquals(2, deleted);
+
+        assertTrue(repository.findById(abandoned1.getId()).isEmpty());
+        assertTrue(repository.findById(abandoned2.getId()).isEmpty());
+
+        assertEquals(
+                "SUCCESS",
+                repository.findById(completed.getId()).orElseThrow().getResponseStatus());
+
+        assertEquals(
+                "SALE_NOT_OPEN",
+                repository.findById(rejected.getId()).orElseThrow().getResponseStatus());
+    }
+
     private IdempotencyKey save(String clientId, String key, String status) {
         IdempotencyKey reservation = new IdempotencyKey();
         reservation.setClientId(clientId);

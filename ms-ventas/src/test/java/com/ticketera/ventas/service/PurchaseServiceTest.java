@@ -55,6 +55,8 @@ class PurchaseServiceTest {
     @Mock
     private IdempotencyService idempotencyService;
     @Mock
+    private SalesInitializationState initializationState;
+    @Mock
     private EventExistenceVerificationService eventExistenceVerificationService;
     @Mock
     private PlatformTransactionManager transactionManager;
@@ -81,12 +83,38 @@ class PurchaseServiceTest {
                 inventoryZoneRepository,
                 numberedSeatRepository,
                 idempotencyService,
+                initializationState,
                 eventExistenceVerificationService,
                 new ObjectMapper(),
                 transactionTemplate,
                 "");
 
-        when(idempotencyService.toJson(request)).thenReturn(REQUEST_JSON);
+        when(initializationState.isReady()).thenReturn(true);
+        lenient().when(idempotencyService.toJson(request)).thenReturn(REQUEST_JSON);
+    }
+
+    @Test
+    void compraSeRechazaCuandoElServicioTodaviaNoEstaInicializado() {
+        when(initializationState.isReady()).thenReturn(false);
+
+        PurchaseService.PurchaseException exception = assertThrows(
+                PurchaseService.PurchaseException.class,
+                () -> purchaseService.processPurchase(
+                        CLIENT_ID, IDEMPOTENCY_KEY, request, "corr-1"));
+
+        assertEquals("SERVICE_UNAVAILABLE", exception.getCode());
+
+        verify(initializationState).isReady();
+        verifyNoInteractions(
+                idempotencyService,
+                transactionManager,
+                purchaseRepository,
+                ticketRepository,
+                inventoryConfigurationRepository,
+                inventoryZoneRepository,
+                numberedSeatRepository,
+                eventExistenceVerificationService
+        );
     }
 
     @Test

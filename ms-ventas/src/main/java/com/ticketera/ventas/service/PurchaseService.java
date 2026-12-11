@@ -40,6 +40,7 @@ public class PurchaseService {
     private final InventoryZoneRepository inventoryZoneRepository;
     private final NumberedSeatRepository numberedSeatRepository;
     private final IdempotencyService idempotencyService;
+    private final SalesInitializationState initializationState;
     private final EventExistenceVerificationService eventExistenceVerificationService;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
@@ -51,6 +52,7 @@ public class PurchaseService {
                           InventoryZoneRepository inventoryZoneRepository,
                           NumberedSeatRepository numberedSeatRepository,
                           IdempotencyService idempotencyService,
+                          SalesInitializationState initializationState,
                           EventExistenceVerificationService eventExistenceVerificationService,
                           ObjectMapper objectMapper,
                           TransactionTemplate transactionTemplate,
@@ -61,6 +63,7 @@ public class PurchaseService {
         this.inventoryZoneRepository = inventoryZoneRepository;
         this.numberedSeatRepository = numberedSeatRepository;
         this.idempotencyService = idempotencyService;
+        this.initializationState = initializationState;
         this.eventExistenceVerificationService = eventExistenceVerificationService;
         this.objectMapper = objectMapper;
         this.transactionTemplate = transactionTemplate;
@@ -68,8 +71,14 @@ public class PurchaseService {
     }
 
     public PurchaseResponse processPurchase(String clientId, String idempotencyKey,
-                                          PurchaseRequest request,
-                                          String correlationId) {
+                                        PurchaseRequest request,
+                                        String correlationId) {
+        if (!initializationState.isReady()) {
+            throw new PurchaseException(
+                "SERVICE_UNAVAILABLE",
+                "El servicio de ventas todavía no está inicializado."
+            );
+        }
         String serializedRequest = idempotencyService.toJson(request);
 
         // 1. Consultar clave existente y comparar contenido antes de validar compra nueva o reservar

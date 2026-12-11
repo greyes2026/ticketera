@@ -62,6 +62,17 @@ public class IdempotencyService {
     }
 
     /**
+     * Elimina las reservas PROCESSING abandonadas durante una ejecución anterior.
+     * Se ejecuta en una transacción independiente (REQUIRES_NEW).
+     *
+     * @return cantidad de reservas eliminadas.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int recoverAbandonedReservations() {
+        return idempotencyKeyRepository.deleteAllProcessingReservations();
+    }
+
+    /**
      * Guarda el resultado exitoso dentro de la misma transacción que confirma la compra.
      */
     @Transactional(propagation = Propagation.MANDATORY)
