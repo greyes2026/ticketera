@@ -147,4 +147,26 @@ class InitializationCommandListenerTest {
         verify(inventoryService, times(1)).process(command);
         verify(channel, times(1)).basicAck(4L, false);
     }
+
+    @Test
+    void testProcessingExceptionPropagatesWithoutAckOrReject() throws Exception {
+        InitializationCommand command = new InitializationCommand(
+                UUID.randomUUID().toString(), 1, UUID.randomUUID().toString(), UUID.randomUUID().toString(), 0,
+                new InitializationCommand.EventData("Event Name", "2026-01-01T10:00:00Z", "Location"),
+                List.of());
+
+        Message message = new Message("{}".getBytes(), new MessageProperties());
+        message.getMessageProperties().setDeliveryTag(5L);
+
+        when(objectMapper.readValue("{}".getBytes(), InitializationCommand.class))
+                .thenReturn(command);
+        when(inventoryService.process(command))
+                .thenThrow(new RuntimeException("Failed to persist technical error result"));
+
+        assertThrows(RuntimeException.class, () -> listener.handle(message, channel));
+
+        verify(channel, never()).basicAck(anyLong(), anyBoolean());
+        verify(channel, never()).basicReject(anyLong(), anyBoolean());
+        verify(channel, never()).basicNack(anyLong(), anyBoolean(), anyBoolean());
+    }
 }

@@ -29,44 +29,25 @@ public class InitializationCommandListener {
             queues = "${ventas.amqp.initialization-command-queue:sales.inventory.initialize}",
             ackMode = "MANUAL")
     public void handle(Message message, Channel channel) throws IOException {
-        InitializationCommand command = null;
-        
+        InitializationCommand command;
         try {
-            // Deserialize message
-            try {
-                command = objectMapper.readValue(message.getBody(), InitializationCommand.class);
-            } catch (Exception e) {
-                logger.warn("Invalid JSON in message: {}", e.getMessage());
-                channel.basicReject(message.getMessageProperties().getDeliveryTag(), false);
-                return;
-            }
-
-            logger.debug("Received initialization command: eventId={}, version={}, attemptId={}, retryNumber={}",
-                    command.eventId(), command.configurationVersion(), command.attemptId(), command.retryNumber());
-
-            // Process the command. Result contains status (SUCCESS, REJECTED, TECHNICAL_ERROR)
-            var result = inventoryService.process(command);
-            
-            logger.debug("Command processed successfully: eventId={}, version={}, status={}",
-                    command.eventId(), command.configurationVersion(), result.status());
-            
-            // Confirm the message: persistence and outbox have already occurred
-            channel.basicAck(message.getMessageProperties().getDeliveryTag(), false);
-
-        } catch (IOException e) {
-            logger.error("IOException while handling message: {}", e.getMessage(), e);
-            // Cannot acknowledge, let AMQP retry mechanism handle redelivery
-            throw e;
+            command = objectMapper.readValue(message.getBody(), InitializationCommand.class);
         } catch (Exception e) {
-            logger.error("Unexpected error in listener: {}", e.getMessage(), e);
-            // For any unhandled exception, reject without requeue to avoid infinite loops
-            // The service should handle all business logic internally
-            try {
-                channel.basicReject(message.getMessageProperties().getDeliveryTag(), false);
-            } catch (IOException rejectError) {
-                logger.error("Failed to reject message", rejectError);
-                throw rejectError;
-            }
+            logger.warn("Invalid JSON in message: {}", e.getMessage());
+            channel.basicReject(message.getMessageProperties().getDeliveryTag(), false);
+            return;
         }
+
+        logger.debug("Received initialization command: eventId={}, version={}, attemptId={}, retryNumber={}",
+                command.eventId(), command.configurationVersion(), command.attemptId(), command.retryNumber());
+
+        // SUCCESS, REJECTED and TECHNICAL_ERROR are results already persisted by the service.
+        // Any exception propagates to the container, which applies the configured retry policy.
+        var result = inventoryService.process(command);
+
+        logger.debug("Command processed: eventId={}, version={}, status={}",
+                command.eventId(), command.configurationVersion(), result.status());
+
+        channel.basicAck(message.getMessageProperties().getDeliveryTag(), false);
     }
 }
