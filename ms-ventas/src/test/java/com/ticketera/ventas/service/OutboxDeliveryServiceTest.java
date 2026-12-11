@@ -2,6 +2,7 @@ package com.ticketera.ventas.service;
 
 import com.ticketera.ventas.domain.Outbox;
 import com.ticketera.ventas.persistence.OutboxRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -12,10 +13,8 @@ import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.time.OffsetDateTime;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -34,6 +33,15 @@ class OutboxDeliveryServiceTest {
 
     @InjectMocks
     private OutboxDeliveryService outboxService;
+
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(
+                outboxService,
+                "exchange",
+                "ticketera.publication"
+        );
+    }
 
     @Test
     void testPollAndDeliverWithNoMessages() {
@@ -61,11 +69,9 @@ class OutboxDeliveryServiceTest {
         when(outboxRepository.findByPublishedFalseOrderByCreatedAtAsc())
                 .thenReturn(List.of(outboxEntry));
 
-        // Create a future that will be returned by getFuture() on CorrelationData
         CompletableFuture<CorrelationData.Confirm> future = new CompletableFuture<>();
         future.complete(new CorrelationData.Confirm(true, null));
 
-        // Setup the mock to capture and configure CorrelationData
         doAnswer(invocation -> {
             CorrelationData corr = invocation.getArgument(4);
             ReflectionTestUtils.setField(corr, "future", future);
@@ -106,7 +112,6 @@ class OutboxDeliveryServiceTest {
         when(outboxRepository.findByPublishedFalseOrderByCreatedAtAsc())
                 .thenReturn(List.of(outboxEntry));
 
-        // Create a future that returns ACK=true
         CompletableFuture<CorrelationData.Confirm> future = new CompletableFuture<>();
         future.complete(new CorrelationData.Confirm(true, null));
 
@@ -125,7 +130,6 @@ class OutboxDeliveryServiceTest {
 
         outboxService.pollAndDeliver();
 
-        // Verify that message was saved with published=true
         ArgumentCaptor<Outbox> captor = ArgumentCaptor.forClass(Outbox.class);
         verify(outboxRepository, times(1)).save(captor.capture());
         Outbox saved = captor.getValue();
@@ -146,7 +150,6 @@ class OutboxDeliveryServiceTest {
         when(outboxRepository.findByPublishedFalseOrderByCreatedAtAsc())
                 .thenReturn(List.of(outboxEntry));
 
-        // Create a future that returns ACK=false (NACK)
         CompletableFuture<CorrelationData.Confirm> future = new CompletableFuture<>();
         future.complete(new CorrelationData.Confirm(false, "NACK from broker"));
 
@@ -162,7 +165,6 @@ class OutboxDeliveryServiceTest {
 
         outboxService.pollAndDeliver();
 
-        // Message should NOT be saved with published=true
         verify(outboxRepository, never()).save(any());
     }
 
@@ -179,21 +181,19 @@ class OutboxDeliveryServiceTest {
         when(outboxRepository.findByPublishedFalseOrderByCreatedAtAsc())
                 .thenReturn(List.of(outboxEntry));
 
-        // Create a future that returns ACK=true but message was returned
         CompletableFuture<CorrelationData.Confirm> future = new CompletableFuture<>();
         future.complete(new CorrelationData.Confirm(true, null));
 
         doAnswer(invocation -> {
             CorrelationData corr = invocation.getArgument(4);
             ReflectionTestUtils.setField(corr, "future", future);
-            
-            // Set the returned message to simulate a returned event
-            org.springframework.amqp.core.ReturnedMessage returned = 
+
+            org.springframework.amqp.core.ReturnedMessage returned =
                     new org.springframework.amqp.core.ReturnedMessage(
                             new org.springframework.amqp.core.Message("test".getBytes()),
                             312, "NO_ROUTE", "ticketera.publication", "invalid.key");
             corr.setReturned(returned);
-            
+
             return null;
         }).when(rabbitTemplate).convertAndSend(
                 anyString(), anyString(), anyString(),
@@ -203,7 +203,6 @@ class OutboxDeliveryServiceTest {
 
         outboxService.pollAndDeliver();
 
-        // Message should NOT be saved with published=true because it was returned
         verify(outboxRepository, never()).save(any());
     }
 
@@ -220,13 +219,11 @@ class OutboxDeliveryServiceTest {
         when(outboxRepository.findByPublishedFalseOrderByCreatedAtAsc())
                 .thenReturn(List.of(outboxEntry));
 
-        // Create a future that times out
         CompletableFuture<CorrelationData.Confirm> future = new CompletableFuture<>();
-        
+
         doAnswer(invocation -> {
             CorrelationData corr = invocation.getArgument(4);
             ReflectionTestUtils.setField(corr, "future", future);
-            // Don't complete the future - it will timeout
             return null;
         }).when(rabbitTemplate).convertAndSend(
                 anyString(), anyString(), anyString(),
@@ -234,12 +231,10 @@ class OutboxDeliveryServiceTest {
                 any(CorrelationData.class)
         );
 
-        // Set a short timeout for the test
         ReflectionTestUtils.setField(outboxService, "publishTimeoutMs", 100L);
 
         outboxService.pollAndDeliver();
 
-        // Message should NOT be saved
         verify(outboxRepository, never()).save(any());
     }
 
@@ -256,7 +251,6 @@ class OutboxDeliveryServiceTest {
         when(outboxRepository.findByPublishedFalseOrderByCreatedAtAsc())
                 .thenReturn(List.of(outboxEntry));
 
-        // Make convertAndSend throw exception
         doThrow(new RuntimeException("Connection error"))
                 .when(rabbitTemplate).convertAndSend(
                         anyString(), anyString(), anyString(),
@@ -266,7 +260,6 @@ class OutboxDeliveryServiceTest {
 
         outboxService.pollAndDeliver();
 
-        // Message should NOT be saved
         verify(outboxRepository, never()).save(any());
     }
 
@@ -283,7 +276,6 @@ class OutboxDeliveryServiceTest {
         when(outboxRepository.findByPublishedFalseOrderByCreatedAtAsc())
                 .thenReturn(List.of(outboxEntry));
 
-        // Create a future that returns ACK=true
         CompletableFuture<CorrelationData.Confirm> future = new CompletableFuture<>();
         future.complete(new CorrelationData.Confirm(true, null));
 
@@ -297,17 +289,12 @@ class OutboxDeliveryServiceTest {
                 any(CorrelationData.class)
         );
 
-        // Make save() throw exception after ACK
         when(outboxRepository.save(any()))
                 .thenThrow(new RuntimeException("Database error"));
 
         outboxService.pollAndDeliver();
 
-        // Should attempt to save but fail - message will be retried on next poll
         verify(outboxRepository, times(1)).save(any());
-        
-        // On next poll, same message would be attempted again
-        // This handles the edge case where broker ACK'd but DB failed
     }
 
     @Test
@@ -332,11 +319,9 @@ class OutboxDeliveryServiceTest {
         when(outboxRepository.findByPublishedFalseOrderByCreatedAtAsc())
                 .thenReturn(List.of(outbox1, outbox2));
 
-        // Message 1 gets ACK but is returned - should NOT be published
         CompletableFuture<CorrelationData.Confirm> future1 = new CompletableFuture<>();
         future1.complete(new CorrelationData.Confirm(true, null));
 
-        // Message 2 gets ACK and is not returned - should be published
         CompletableFuture<CorrelationData.Confirm> future2 = new CompletableFuture<>();
         future2.complete(new CorrelationData.Confirm(true, null));
 
@@ -344,8 +329,8 @@ class OutboxDeliveryServiceTest {
             CorrelationData corr = invocation.getArgument(4);
             if (corr.getId().equals(messageId1.toString())) {
                 ReflectionTestUtils.setField(corr, "future", future1);
-                // Mark as returned
-                org.springframework.amqp.core.ReturnedMessage returned = 
+
+                org.springframework.amqp.core.ReturnedMessage returned =
                         new org.springframework.amqp.core.ReturnedMessage(
                                 new org.springframework.amqp.core.Message("test".getBytes()),
                                 312, "NO_ROUTE", "ticketera.publication", "key1");
@@ -365,10 +350,9 @@ class OutboxDeliveryServiceTest {
 
         outboxService.pollAndDeliver();
 
-        // Only message 2 should be saved with published=true
         ArgumentCaptor<Outbox> captor = ArgumentCaptor.forClass(Outbox.class);
         verify(outboxRepository, times(1)).save(captor.capture());
-        
+
         Outbox saved = captor.getValue();
         assertEquals(messageId2, saved.getId());
         assertTrue(saved.getPublished());
@@ -390,8 +374,8 @@ class OutboxDeliveryServiceTest {
         CompletableFuture<CorrelationData.Confirm> future = new CompletableFuture<>();
         future.complete(new CorrelationData.Confirm(true, null));
 
-        // Capture the CorrelationData passed to convertAndSend
-        ArgumentCaptor<CorrelationData> correlationCaptor = ArgumentCaptor.forClass(CorrelationData.class);
+        ArgumentCaptor<CorrelationData> correlationCaptor =
+                ArgumentCaptor.forClass(CorrelationData.class);
 
         doAnswer(invocation -> {
             CorrelationData corr = invocation.getArgument(4);
@@ -407,11 +391,8 @@ class OutboxDeliveryServiceTest {
 
         outboxService.pollAndDeliver();
 
-        // Verify correlation data was created with correct message ID
         CorrelationData captured = correlationCaptor.getValue();
         assertNotNull(captured);
         assertEquals(messageId.toString(), captured.getId());
     }
 }
-
-

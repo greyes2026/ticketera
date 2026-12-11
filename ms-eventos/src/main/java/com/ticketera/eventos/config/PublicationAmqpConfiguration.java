@@ -5,7 +5,6 @@ import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
-import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -43,6 +42,22 @@ public class PublicationAmqpConfiguration {
             @Qualifier("publicationExchange") DirectExchange publicationExchange,
             @Value("${events.amqp.initialization-result-routing-key}") String routingKey) {
         return BindingBuilder.bind(initializationResultQueue)
+                .to(publicationExchange)
+                .with(routingKey);
+    }
+
+    @Bean
+    Queue activationResultQueue(
+            @Value("${events.amqp.activation-result-queue}") String queue) {
+        return QueueBuilder.durable(queue).build();
+    }
+
+    @Bean
+    Binding activationResultBinding(
+            @Qualifier("activationResultQueue") Queue activationResultQueue,
+            @Qualifier("publicationExchange") DirectExchange publicationExchange,
+            @Value("${events.amqp.activation-result-routing-key}") String routingKey) {
+        return BindingBuilder.bind(activationResultQueue)
                 .to(publicationExchange)
                 .with(routingKey);
     }

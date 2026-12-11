@@ -10,6 +10,7 @@ import com.ticketera.eventos.dto.InitializationCommand;
 import com.ticketera.eventos.dto.InitializationResult;
 import com.ticketera.eventos.dto.PublicationAcceptedResponse;
 import com.ticketera.eventos.dto.PublicationStatusResponse;
+import com.ticketera.eventos.dto.SalesActivationResult;
 import com.ticketera.eventos.exception.EventNotFoundException;
 import com.ticketera.eventos.exception.EventStateConflictException;
 import com.ticketera.eventos.exception.InvalidInitializationResultException;
@@ -114,6 +115,23 @@ public class EventPublicationService {
         Integer version = event.getConfigurationVersion();
         if (version == null) {
             throw publicationConflict();
+        }
+
+        // Reintento manual de activación: no vuelve a inicializar el inventario.
+        if ("PENDING".equals(event.getActivationStatus())
+                && "PUBLICATION_UNCONFIRMED".equals(event.getActivationReason())
+                && event.getActivationAttemptId() != null) {
+            String activationAttemptId = newId("act-");
+            event.setActivationAttemptId(activationAttemptId);
+            event.setActivationRetryNumber(0);
+            event.setActivationReason(null);
+            event.setActivationMessage(null);
+            event.setStatus("PENDIENTE_PUBLICACION");
+            event.setUpdatedAt(OffsetDateTime.now());
+            eventRepository.save(event);
+            enqueueEventPublished(event);
+            return new PublicationAcceptedResponse(
+                    eventId, version, activationAttemptId, "PENDIENTE_PUBLICACION");
         }
 
         List<EventPublication> records = publicationRepository
@@ -265,7 +283,53 @@ public class EventPublicationService {
             processed++;
         }
 
+        processed += processExpiredActivations(cutoff);
         return processed;
+    }
+
+    private int processExpiredActivations(OffsetDateTime cutoff) {
+        List<Outbox> expiredMessages = outboxRepository
+                .findByMessageTypeAndPublishedTrueAndPublishedAtBeforeOrderByPublishedAtAsc(
+                        EVENT_PUBLISHED_MESSAGE_TYPE, cutoff);
+        int processed = 0;
+
+        for (Outbox outbox : expiredMessages) {
+            PublishedEvent message = readPublishedEvent(outbox.getMessagePayload());
+            Event event = eventRepository.findByEventIdForUpdate(message.eventId()).orElse(null);
+            if (event == null
+                    || !Objects.equals(event.getConfigurationVersion(), message.configurationVersion())
+                    || !Objects.equals(event.getActivationAttemptId(), message.activationAttemptId())
+                    || !Objects.equals(event.getActivationRetryNumber(), message.activationRetryNumber())
+                    || !"PENDING".equals(event.getActivationStatus())
+                    || "ERROR_PUBLICACION".equals(event.getStatus())
+                    || !Objects.equals(currentCorrelationId(event), outbox.getCorrelationId())) {
+                continue;
+            }
+
+            if (event.getActivationRetryNumber() < MAX_RETRY_NUMBER) {
+                event.setActivationRetryNumber(event.getActivationRetryNumber() + 1);
+                event.setUpdatedAt(OffsetDateTime.now());
+                eventRepository.save(event);
+                enqueueEventPublished(event);
+            } else {
+                event.setStatus("ERROR_PUBLICACION");
+                event.setActivationReason(PUBLICATION_UNCONFIRMED);
+                event.setActivationMessage(
+                        "No se recibió confirmación de Ventas sobre la activación. Podés reintentar sin reinicializar el inventario.");
+                event.setUpdatedAt(OffsetDateTime.now());
+                eventRepository.save(event);
+            }
+            processed++;
+        }
+        return processed;
+    }
+
+    private PublishedEvent readPublishedEvent(String payload) {
+        try {
+            return objectMapper.readValue(payload, PublishedEvent.class);
+        } catch (IOException e) {
+            throw new IllegalStateException("No se pudo leer un mensaje event.published persistido.", e);
+        }
     }
 
     private void processSuccess(Event event, EventPublication publication) {
@@ -288,9 +352,6 @@ public class EventPublicationService {
                 && !"ERROR_PUBLICACION".equals(event.getStatus())) {
             return;
         }
-        if ("PUBLICADO".equals(event.getStatus())) {
-            return;
-        }
 
         publication.setStatus(EventPublication.SUCCESS);
         publication.setReason(null);
@@ -298,15 +359,101 @@ public class EventPublicationService {
         publication.setUpdatedAt(OffsetDateTime.now());
         publicationRepository.save(publication);
 
-        event.setStatus("PUBLICADO");
+        // SUCCESS de inicialización no equivale a ventas activadas.
+        if (event.getActivationAttemptId() == null
+                || !"PENDING".equals(event.getActivationStatus())) {
+            event.setActivationAttemptId(newId("act-"));
+            event.setActivationRetryNumber(0);
+            event.setActivationStatus("PENDING");
+            event.setActivationReason(null);
+            event.setActivationMessage(null);
+        }
+        event.setStatus("PENDIENTE_PUBLICACION");
         event.setUpdatedAt(OffsetDateTime.now());
         eventRepository.save(event);
+        enqueueEventPublished(event);
+    }
+
+    @Transactional
+    public void processActivationResult(SalesActivationResult result) {
+        validateActivationResult(result);
+
+        Event event = eventRepository.findByEventIdForUpdate(result.eventId()).orElse(null);
+        if (event == null
+                || !Objects.equals(event.getConfigurationVersion(), result.configurationVersion())
+                || !Objects.equals(event.getActivationAttemptId(), result.activationAttemptId())
+                || !Objects.equals(event.getActivationRetryNumber(), result.activationRetryNumber())
+                || !"PENDING".equals(event.getActivationStatus())
+                || !Objects.equals(currentCorrelationId(event), result.correlationId())) {
+            return;
+        }
+
+        if ("SUCCESS".equals(result.status())) {
+            event.setActivationStatus("SUCCESS");
+            event.setActivationReason(null);
+            event.setActivationMessage(null);
+            event.setStatus("PUBLICADO");
+        } else {
+            event.setActivationStatus("REJECTED");
+            event.setActivationReason(result.reason());
+            event.setActivationMessage(result.message());
+            event.setStatus("ERROR_PUBLICACION");
+        }
+        event.setUpdatedAt(OffsetDateTime.now());
+        eventRepository.save(event);
+    }
+
+    private void validateActivationResult(SalesActivationResult result) {
+        if (result == null
+                || isBlank(result.eventId())
+                || result.configurationVersion() == null
+                || isBlank(result.activationAttemptId())
+                || isBlank(result.correlationId())
+                || result.activationRetryNumber() == null
+                || result.activationRetryNumber() < 0
+                || result.activationRetryNumber() > MAX_RETRY_NUMBER
+                || result.status() == null) {
+            throw new InvalidInitializationResultException("Resultado de activación inválido.");
+        }
+        if ("SUCCESS".equals(result.status())) {
+            if (result.reason() != null || result.message() != null) {
+                throw new InvalidInitializationResultException("Resultado SUCCESS de activación inválido.");
+            }
+        } else if ("REJECTED".equals(result.status())) {
+            if (isBlank(result.reason())) {
+                throw new InvalidInitializationResultException("El rechazo de activación requiere reason.");
+            }
+        } else {
+            throw new InvalidInitializationResultException("Estado de resultado de activación desconocido.");
+        }
+    }
+
+    private void enqueueEventPublished(Event event) {
+        String correlationId = currentCorrelationId(event);
+
+        PublishedEvent message = new PublishedEvent(
+                event.getEventId(),
+                event.getConfigurationVersion(),
+                event.getActivationAttemptId(),
+                correlationId,
+                event.getActivationRetryNumber());
+
         saveOutbox(
                 event.getEventId(),
-                publication.getCorrelationId(),
+                correlationId,
                 EVENT_PUBLISHED_MESSAGE_TYPE,
                 eventPublishedRoutingKey,
-                toJson(new PublishedEvent(event.getEventId(), event.getConfigurationVersion())));
+                toJson(message));
+    }
+
+    private String currentCorrelationId(Event event) {
+        List<EventPublication> records = publicationRepository
+                .findByEventIdAndConfigurationVersionOrderByCreatedAtDesc(
+                        event.getEventId(), event.getConfigurationVersion());
+        if (records.isEmpty()) {
+            throw new IllegalStateException("No se encontró la publicación que originó la activación.");
+        }
+        return records.get(0).getCorrelationId();
     }
 
     private void queueNextRetry(Event event, EventPublication previous) {
@@ -506,6 +653,11 @@ public class EventPublicationService {
         return value == null || value.isBlank();
     }
 
-    private record PublishedEvent(String eventId, Integer configurationVersion) {
+    private record PublishedEvent(
+            String eventId,
+            Integer configurationVersion,
+            String activationAttemptId,
+            String correlationId,
+            Integer activationRetryNumber) {
     }
 }

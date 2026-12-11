@@ -39,6 +39,21 @@ public class Event {
     private String status;
     
     private Integer configurationVersion;
+
+    @Column(name = "activation_status")
+    private String activationStatus;
+
+    @Column(name = "activation_attempt_id")
+    private String activationAttemptId;
+
+    @Column(name = "activation_retry_number")
+    private Integer activationRetryNumber;
+
+    @Column(name = "activation_reason")
+    private String activationReason;
+
+    @Column(name = "activation_message", columnDefinition = "TEXT")
+    private String activationMessage;
     
     @Column(nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -151,6 +166,47 @@ public class Event {
     public void setConfigurationVersion(Integer configurationVersion) {
         this.configurationVersion = configurationVersion;
     }
+
+    public String getActivationStatus() {
+        return activationStatus;
+    }
+
+    public void setActivationStatus(String activationStatus) {
+        this.activationStatus = activationStatus;
+    }
+
+    public String getActivationAttemptId() {
+        return activationAttemptId;
+    }
+
+    public void setActivationAttemptId(String activationAttemptId) {
+        this.activationAttemptId = activationAttemptId;
+    }
+
+    public Integer getActivationRetryNumber() {
+        return activationRetryNumber;
+    }
+
+    public void setActivationRetryNumber(Integer activationRetryNumber) {
+        this.activationRetryNumber = activationRetryNumber;
+    }
+
+    public String getActivationReason() {
+        return activationReason;
+    }
+
+    public void setActivationReason(String activationReason) {
+        this.activationReason = activationReason;
+    }
+
+    public String getActivationMessage() {
+        return activationMessage;
+    }
+
+    public void setActivationMessage(String activationMessage) {
+        this.activationMessage = activationMessage;
+    }
+
     
     public OffsetDateTime getCreatedAt() {
         return createdAt;

@@ -22,13 +22,19 @@ public class OutboxDeliveryService {
 
     private final OutboxRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
+    
+    private final String exchange;
 
     @Value("${ventas.outbox.publish-timeout-ms:5000}")
     private long publishTimeoutMs;
 
-    public OutboxDeliveryService(OutboxRepository outboxRepository, RabbitTemplate rabbitTemplate) {
+    public OutboxDeliveryService(
+            OutboxRepository outboxRepository,
+            RabbitTemplate rabbitTemplate,
+            @Value("${ventas.amqp.exchange:ticketera.publication}") String exchange) {
         this.outboxRepository = outboxRepository;
         this.rabbitTemplate = rabbitTemplate;
+        this.exchange = exchange;
     }
 
     @Transactional
@@ -53,7 +59,7 @@ public class OutboxDeliveryService {
             CorrelationData correlationData = new CorrelationData(message.getId().toString());
 
             rabbitTemplate.convertAndSend(
-                    "ticketera.publication",
+                    exchange,
                     message.getRoutingKey(),
                     message.getMessagePayload(),
                     msg -> {

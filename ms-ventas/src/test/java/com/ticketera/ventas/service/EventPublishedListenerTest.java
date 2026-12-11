@@ -36,6 +36,9 @@ class EventPublishedListenerTest {
         EventPublished eventPublished = new EventPublished();
         eventPublished.setEventId("evt-test-001");
         eventPublished.setConfigurationVersion(1);
+        eventPublished.setActivationAttemptId("attempt-001");
+        eventPublished.setCorrelationId("correlation-001");
+        eventPublished.setActivationRetryNumber(0);
 
         Message message = new Message("{}".getBytes(), new MessageProperties());
         message.getMessageProperties().setDeliveryTag(1L);
@@ -89,6 +92,9 @@ class EventPublishedListenerTest {
         EventPublished eventPublished = new EventPublished();
         eventPublished.setEventId("evt-test-001");
         eventPublished.setConfigurationVersion(1);
+        eventPublished.setActivationAttemptId("attempt-001");
+        eventPublished.setCorrelationId("correlation-001");
+        eventPublished.setActivationRetryNumber(0);
 
         Message message = new Message("{}".getBytes(), new MessageProperties());
         message.getMessageProperties().setDeliveryTag(4L);

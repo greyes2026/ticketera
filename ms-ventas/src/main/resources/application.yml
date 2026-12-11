@@ -53,6 +53,7 @@ ventas:
     initialization-result-routing-key: ${SALES_RESULT_ROUTING_KEY:inventory.initialization.result}
     event-published-queue: ${SALES_EVENT_PUBLISHED_QUEUE:sales.event.published}
     event-published-routing-key: ${SALES_EVENT_PUBLISHED_ROUTING_KEY:event.published}
+    activation-result-routing-key: ${SALES_ACTIVATION_RESULT_ROUTING_KEY:sales.activation.result}
     dead-letter-exchange: ${SALES_DLX:dlx.mvp.events}
     dead-letter-routing-key: ${SALES_DLX_ROUTING_KEY:events.dlq}
   outbox:

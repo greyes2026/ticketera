@@ -39,7 +39,14 @@ public class EventPublishedListener {
 
             if (eventPublished.getEventId() == null
                     || eventPublished.getEventId().isBlank()
-                    || eventPublished.getConfigurationVersion() == null) {
+                    || eventPublished.getConfigurationVersion() == null
+                    || eventPublished.getConfigurationVersion() <= 0
+                    || eventPublished.getActivationAttemptId() == null
+                    || eventPublished.getActivationAttemptId().isBlank()
+                    || eventPublished.getCorrelationId() == null
+                    || eventPublished.getCorrelationId().isBlank()
+                    || eventPublished.getActivationRetryNumber() == null
+                    || eventPublished.getActivationRetryNumber() < 0) {
                 throw new IllegalArgumentException("Invalid event.published message");
             }
         } catch (Exception e) {

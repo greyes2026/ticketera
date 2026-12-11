@@ -10,6 +10,7 @@ import com.ticketera.eventos.dto.InitializationCommand;
 import com.ticketera.eventos.dto.InitializationResult;
 import com.ticketera.eventos.dto.PublicationAcceptedResponse;
 import com.ticketera.eventos.dto.PublicationStatusResponse;
+import com.ticketera.eventos.dto.SalesActivationResult;
 import com.ticketera.eventos.exception.EventNotFoundException;
 import com.ticketera.eventos.exception.EventStateConflictException;
 import com.ticketera.eventos.persistence.EventPublicationRepository;
@@ -122,13 +123,29 @@ class EventPublicationServiceTest {
         InitializationResult result = result("att-1", 0, "SUCCESS", null, null);
 
         service.processResult(result);
-        publication.setStatus(EventPublication.SUCCESS);
-        service.processResult(result);
 
-        assertEquals("PUBLICADO", event.getStatus());
+        assertEquals("PENDIENTE_PUBLICACION", event.getStatus());
+        assertEquals("PENDING", event.getActivationStatus());
+        assertNotNull(event.getActivationAttemptId());
+        assertEquals(0, event.getActivationRetryNumber());
         assertEquals(EventPublication.SUCCESS, publication.getStatus());
         assertTrue(event.getUpdatedAt().isAfter(previousUpdatedAt));
         assertTrue(publication.getUpdatedAt().isAfter(previousUpdatedAt));
+
+        // La inicialización exitosa encola event.published, pero no publica el evento.
+        ArgumentCaptor<Outbox> activationOutbox = ArgumentCaptor.forClass(Outbox.class);
+        verify(outboxRepository).save(activationOutbox.capture());
+        assertEquals("event.published", activationOutbox.getValue().getRoutingKey());
+
+        SalesActivationResult activationResult = new SalesActivationResult(
+                "evt-1", 1, event.getActivationAttemptId(), "pub-1", 0,
+                "SUCCESS", null, null);
+        service.processActivationResult(activationResult);
+        service.processActivationResult(activationResult);
+
+        assertEquals("PUBLICADO", event.getStatus());
+        assertEquals("SUCCESS", event.getActivationStatus());
+        verify(eventRepository, times(2)).save(event);
         verify(outboxRepository, times(1)).save(any(Outbox.class));
     }
 
@@ -204,10 +221,20 @@ class EventPublicationServiceTest {
 
         InitializationResult result = result("att-1", 0, "SUCCESS", null, null);
         service.processResult(result);
-        service.processResult(result);
+
+        assertEquals("PENDIENTE_PUBLICACION", event.getStatus());
+        assertEquals("PENDING", event.getActivationStatus());
+        assertEquals(EventPublication.SUCCESS, retryZero.getStatus());
+        assertNotNull(event.getActivationAttemptId());
+
+        SalesActivationResult activationResult = new SalesActivationResult(
+                "evt-1", 1, event.getActivationAttemptId(), "pub-1", 0,
+                "SUCCESS", null, null);
+        service.processActivationResult(activationResult);
+        service.processActivationResult(activationResult);
 
         assertEquals("PUBLICADO", event.getStatus());
-        assertEquals(EventPublication.SUCCESS, retryZero.getStatus());
+        assertEquals("SUCCESS", event.getActivationStatus());
         verify(outboxRepository, times(1)).save(any(Outbox.class));
     }
 

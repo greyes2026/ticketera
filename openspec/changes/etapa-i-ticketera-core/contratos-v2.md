@@ -27,9 +27,10 @@ Se utiliza un único exchange de tipo `direct`:
 |---|---|---|---|
 | Comando de inicialización: Eventos → Entradas/Ventas | `inventory.initialize` | `sales.inventory.initialize` | `sales.inventory.initialize` ← `inventory.initialize` |
 | Resultado de inicialización: Entradas/Ventas → Eventos | `inventory.initialization.result` | `events.inventory.initialization.result` | `events.inventory.initialization.result` ← `inventory.initialization.result` |
-| Publicación efectiva: Eventos → Entradas/Ventas | `event.published` | `sales.event.published` | `sales.event.published` ← `event.published` |
+| Comando de activación de ventas: Eventos → Entradas/Ventas | `event.published` | `sales.event.published` | `sales.event.published` ← `event.published` |
+| Resultado de activación: Entradas/Ventas → Eventos | `sales.activation.result` | `events.sales.activation.result` | `events.sales.activation.result` ← `sales.activation.result` |
 
-Los detalles de configuración fina del broker, como TTL y QoS/prefetch, se resuelven durante la implementación y no forman parte de este cierre de direccionamiento. La topología de DLQ definida para el flujo de inicialización debe respetarse al implementar ese flujo.
+Los detalles de configuración fina del broker, como TTL y QoS/prefetch, se resuelven durante la implementación y no forman parte de este cierre de direccionamiento. La topología de DLQ definida para el flujo de inicialización se mantiene para ese flujo. Los reenvíos automáticos de activación se gestionan desde Eventos mediante su outbox y no requieren una DLQ adicional.
 
 ### Comando de inicialización
 
@@ -159,7 +160,7 @@ Las reentregas de RabbitMQ y los reenvíos del outbox conservan el mismo `attemp
 
 - Eventos correlaciona cada resultado con evento, versión, `attemptId` y `retryNumber`, y procesa cada combinación una sola vez. Un `TECHNICAL_ERROR` inicia un reintento lógico automático si queda presupuesto; `REJECTED` no. Una respuesta tardía de error o duplicada para un `retryNumber` ya resuelto no consume otro reintento.
 - Si no llega una respuesta dentro del timeout configurado después de que el comando fue confirmado y enrutado, Eventos consume un reintento lógico con el mismo `attemptId` y el siguiente `retryNumber`. El timeout no demuestra que Entradas/Ventas no haya procesado el comando.
-- Eventos acepta un `SUCCESS` tardío de la versión y el `attemptId` vigentes, aunque haya vencido el timeout o se hayan agotado los reintentos y el comando esté en la DLQ. Duplicados no repiten efectos; resultados de otra versión o de un `attemptId` reemplazado por un reintento manual se ignoran.
+- Eventos acepta un `SUCCESS` tardío de la versión y el `attemptId` vigentes, aunque haya vencido el timeout o se hayan agotado los reintentos y el comando esté en la DLQ. Ese resultado confirma únicamente la inicialización: Eventos inicia entonces el ciclo de activación de ventas y mantiene `PENDIENTE_PUBLICACION`; no cambia todavía el evento a `PUBLICADO`. Duplicados no repiten efectos; resultados de otra versión o de un `attemptId` reemplazado por un reintento manual se ignoran.
 - La inicialización es íntegra. Una versión nueva sin ventas sustituye la configuración operativa; si no puede aplicarse íntegramente, conserva la anterior. Con ventas se rechaza sin modificar inventario ni compras.
 - Una inicialización exitosa no se repite: Entradas/Ventas devuelve su resultado histórico con el `attemptId` recibido. Una versión anterior no se reactiva. Los rechazos permanentes registrados se devuelven sin reevaluación; un error transitorio no es resultado definitivo de la versión.
 - Entradas/Ventas persiste el resultado, los cambios de inventario que correspondan y el mensaje de respuesta en su outbox en una misma transacción local antes de confirmar el consumo del comando. Si el envío de la respuesta no se confirma, se reintenta desde la outbox. Una reentrega recupera el resultado persistido sin duplicar efectos.
@@ -168,7 +169,14 @@ Las reentregas de RabbitMQ y los reenvíos del outbox conservan el mismo `attemp
 
 ### Consulta del estado de publicación
 
-Para un evento en `BORRADOR` que nunca inició una publicación, `GET /api/v1/events/{eventId}/publication-status` responde HTTP `200`:
+`GET /api/v1/events/{eventId}/publication-status` informa dos niveles de lectura, que no deben interpretarse como datos contradictorios:
+
+- `status`, `reason` y `message` representan el **estado general de la publicación**. `status` admite `BORRADOR`, `PENDIENTE_PUBLICACION`, `PUBLICADO` y `ERROR_PUBLICACION`. La publicación permanece `PENDIENTE_PUBLICACION` mientras se ejecuta la activación; solo pasa a `PUBLICADO` después de recibir un `SUCCESS` válido de esa etapa, y pasa a `ERROR_PUBLICACION` cuando la activación falla o agota sus reintentos.
+- `activationStatus`, `activationReason` y `activationMessage` representan el **resultado específico de la etapa de activación**. `activationStatus` admite `PENDING`, `SUCCESS`, `REJECTED` o `null` cuando la etapa todavía no comenzó.
+
+Si la activación falla y el estado global pasa a `ERROR_PUBLICACION`, es esperable que ambos niveles expresen la misma causa: `reason`/`message` describen el cierre global de la publicación y `activationReason`/`activationMessage` detallan el resultado de la etapa que lo provocó. No son duplicaciones inconsistentes, sino perspectivas distintas del mismo fallo.
+
+Para un evento en `BORRADOR` que nunca inició una publicación, responde HTTP `200`:
 
 ```json
 {
@@ -176,27 +184,16 @@ Para un evento en `BORRADOR` que nunca inició una publicación, `GET /api/v1/ev
   "configurationVersion": null,
   "status": "BORRADOR",
   "reason": null,
-  "message": null
+  "message": null,
+  "activationStatus": null,
+  "activationReason": null,
+  "activationMessage": null
 }
 ```
 
-Si el evento vuelve explícitamente a `BORRADOR` tras una acción de corrección, o como resultado de una despublicación confirmada, la consulta responde HTTP `200` con la última versión para la que se inició una publicación:
+Mientras se inicializa el inventario, y también mientras se espera la activación de ventas, responde `PENDIENTE_PUBLICACION`. Un `SUCCESS` de inicialización no cambia el estado global a `PUBLICADO`: inicia el comando de activación y deja los campos de activación en estado pendiente.
 
-```json
-{
-  "eventId": "evt-001",
-  "configurationVersion": 2,
-  "status": "BORRADOR",
-  "reason": null,
-  "message": null
-}
-```
-
-La versión es histórica: no indica que siga publicada ni que represente necesariamente la oferta en edición. Tras iniciar una nueva publicación, la consulta informa la nueva versión y `PENDIENTE_PUBLICACION`.
-
-Agotar los reintentos sin respuesta no devuelve el evento a `BORRADOR`: permanece en `ERROR_PUBLICACION` hasta recibir un `SUCCESS` válido del intento vigente o hasta que el propietario o un Administrador lo devuelva explícitamente a `BORRADOR` para corregirlo.
-
-Si se agotan la espera y los reintentos automáticos acordados sin recibir una respuesta de Entradas/Ventas, la consulta responde HTTP `200`:
+Si se agotan los reenvíos de activación sin recibir una respuesta válida, responde HTTP `200`:
 
 ```json
 {
@@ -204,26 +201,134 @@ Si se agotan la espera y los reintentos automáticos acordados sin recibir una r
   "configurationVersion": 1,
   "status": "ERROR_PUBLICACION",
   "reason": "PUBLICATION_UNCONFIRMED",
-  "message": "No se pudo confirmar la publicación. Podés reintentar sin modificar la configuración."
+  "message": "No se pudo confirmar la activación de ventas. Podés reintentar sin modificar la configuración.",
+  "activationStatus": "PENDING",
+  "activationReason": "PUBLICATION_UNCONFIRMED",
+  "activationMessage": "No se recibió una confirmación de activación dentro del límite de reintentos."
 }
 ```
 
-`PUBLICATION_UNCONFIRMED` es un motivo generado por Eventos: el resultado es incierto y no implica que haya fallado el procesamiento ni que no exista inventario. Se distingue de `PROCESSING_ERROR`, informado por Entradas/Ventas. Si luego llega un `SUCCESS` válido del intento vigente, Eventos cambia el estado a `PUBLICADO`; la copia que quedó en la DLQ permanece como registro.
+`PUBLICATION_UNCONFIRMED` es un motivo generado por Eventos: el resultado es incierto y no demuestra que Entradas/Ventas no haya habilitado las ventas. Si luego llega un `SUCCESS` válido del ciclo de activación vigente, Eventos cambia el estado global a `PUBLICADO`. Una respuesta perteneciente a otro `activationAttemptId` o a otra versión se ignora.
+
+Si la activación termina con un rechazo permanente, el estado global es `ERROR_PUBLICACION`, `activationStatus` es `REJECTED` y los campos de motivo y mensaje describen el rechazo. No se reintenta automáticamente un rechazo de negocio. Para corregir la causa se debe devolver el evento a `BORRADOR`, corregir su configuración y publicar una nueva versión.
+
+Si el evento vuelve explícitamente a `BORRADOR` tras una acción de corrección, o como resultado de una despublicación confirmada, la consulta responde HTTP `200` con la última versión para la que se inició una publicación. La versión es histórica: no indica que siga publicada ni que represente necesariamente la oferta en edición.
 
 `GET /api/v1/events/{eventId}/publication-status` requiere autenticación y está disponible para el propietario del evento o un Administrador. Un usuario sin permiso recibe el mismo `404 EVENT_NOT_FOUND` que para un evento inexistente, sin revelar si el evento existe.
 
-### Notificación de publicación efectiva
+### Comando de activación de ventas
 
 **Emisor:** Eventos. **Receptor:** Entradas/Ventas. **Medio:** RabbitMQ.
+
+El mensaje `event.published` solicita habilitar las ventas para una versión cuyo inventario ya fue inicializado exitosamente. No es una notificación de que la publicación ya se completó.
 
 ```json
 {
   "eventId": "evt-001",
-  "configurationVersion": 1
+  "configurationVersion": 1,
+  "activationAttemptId": "act-001",
+  "correlationId": "pub-001",
+  "activationRetryNumber": 0
 }
 ```
 
-Eventos registra el cambio a `PUBLICADO` y la notificación en su outbox de forma consistente. Desde que Entradas/Ventas procesa exitosamente la inicialización del inventario, permite consultar su disponibilidad, aunque Eventos todavía no haya recibido o procesado el `SUCCESS` ni actualizado el estado a `PUBLICADO`. Esta consulta no implica que el evento sea descubrible en el catálogo público, cuya visibilidad controla Eventos. La notificación habilita las compras y se procesa idempotentemente: un duplicado o una llegada tardía no habilita una versión obsoleta ni reabre ventas cerradas. Antes de procesarla, las compras se rechazan con `409 SALE_NOT_OPEN` sin modificar inventario. Las compras tampoco se aceptan desde el inicio del evento. Esta distinción entre inventario inicializado y ventas habilitadas no introduce un nuevo estado formal de dominio.
+`activationAttemptId` identifica el ciclo lógico de activación. `activationRetryNumber` es un entero controlado por Eventos: `0` corresponde al envío inicial y `1`, `2` y `3` a los reenvíos automáticos. Los reenvíos automáticos conservan el mismo `activationAttemptId`. Eventos incrementa `activationRetryNumber` únicamente al persistir y encolar un nuevo reenvío; los reenvíos de la outbox y las reentregas de RabbitMQ no consumen reintentos. El timeout se cuenta solo después de confirmar el envío y verificar su enrutamiento.
+
+Entradas/Ventas procesa la activación idempotentemente por `eventId` y `configurationVersion`. Si la versión operativa coincide y las ventas ya están habilitadas, responde `SUCCESS` sin repetir efectos. Si el inventario no existe, está cerrado, o la versión solicitada es obsoleta o no es la operativa, responde `REJECTED` con un motivo. Una versión obsoleta nunca modifica la versión operativa. Los rechazos son permanentes para esa versión. Una excepción técnica no se convierte en un resultado de negocio: el consumidor no confirma el mensaje y permite la reentrega/reintento de RabbitMQ.
+
+### Resultado de activación de ventas
+
+**Emisor:** Entradas/Ventas. **Receptor:** Eventos. **Medio:** RabbitMQ.
+
+**`SUCCESS`**
+
+```json
+{
+  "eventId": "evt-001",
+  "configurationVersion": 1,
+  "activationAttemptId": "act-001",
+  "correlationId": "pub-001",
+  "activationRetryNumber": 0,
+  "status": "SUCCESS",
+  "reason": null,
+  "message": null
+}
+```
+
+**`REJECTED / INVENTORY_NOT_FOUND`**
+
+```json
+{
+  "eventId": "evt-001",
+  "configurationVersion": 1,
+  "activationAttemptId": "act-001",
+  "correlationId": "pub-001",
+  "activationRetryNumber": 0,
+  "status": "REJECTED",
+  "reason": "INVENTORY_NOT_FOUND",
+  "message": "No existe inventario inicializado para la versión solicitada."
+}
+```
+
+**`REJECTED / CONFIGURATION_VERSION_MISMATCH`**
+
+```json
+{
+  "eventId": "evt-001",
+  "configurationVersion": 1,
+  "activationAttemptId": "act-001",
+  "correlationId": "pub-001",
+  "activationRetryNumber": 0,
+  "status": "REJECTED",
+  "reason": "CONFIGURATION_VERSION_MISMATCH",
+  "message": "La versión solicitada no es la versión operativa."
+}
+```
+
+**`REJECTED / INVENTORY_CLOSED`**
+
+```json
+{
+  "eventId": "evt-001",
+  "configurationVersion": 1,
+  "activationAttemptId": "act-001",
+  "correlationId": "pub-001",
+  "activationRetryNumber": 0,
+  "status": "REJECTED",
+  "reason": "INVENTORY_CLOSED",
+  "message": "El inventario de la versión solicitada está cerrado."
+}
+```
+
+**`REJECTED / OBSOLETE_VERSION`**
+
+```json
+{
+  "eventId": "evt-001",
+  "configurationVersion": 1,
+  "activationAttemptId": "act-001",
+  "correlationId": "pub-001",
+  "activationRetryNumber": 0,
+  "status": "REJECTED",
+  "reason": "OBSOLETE_VERSION",
+  "message": "Existe una versión posterior vigente."
+}
+```
+
+| `status` | `reason` | `message` |
+|---|---|---|
+| `SUCCESS` | `null` | `null` |
+| `REJECTED` | Código obligatorio | Descripción o `null` |
+
+`reason` y `message` siempre están presentes. Entradas/Ventas devuelve exactamente el `activationRetryNumber` recibido en el comando.
+
+Entradas/Ventas realiza en una misma transacción local la habilitación de ventas (`salesEnabled = true`) y la persistencia del resultado en su outbox. Solo confirma el consumo del comando después de confirmar esa transacción. Si falla el procesamiento por un error técnico, no confirma el mensaje; la reentrega no debe duplicar efectos. El envío del resultado se realiza desde la outbox y se reintenta hasta obtener publisher confirm y verificar el enrutamiento.
+
+Eventos correlaciona cada resultado por `eventId`, `configurationVersion` y `activationAttemptId`. Solo acepta resultados del ciclo de activación vigente. Los duplicados no repiten efectos; las respuestas de otra versión o de un `activationAttemptId` reemplazado por un reintento manual se ignoran. Una respuesta tardía `SUCCESS` del ciclo vigente puede completar la publicación aunque hayan vencido los timeouts o se hayan agotado los reenvíos automáticos. Al recibir un `SUCCESS` válido, Eventos persiste de forma consistente el estado `PUBLICADO` y deja de considerar pendiente la publicación. Hasta ese momento el evento no es visible en el catálogo público y las ventas no se consideran habilitadas desde la perspectiva de Eventos.
+
+Si no llega un resultado dentro del timeout configurable después de confirmar el envío y verificar su enrutamiento, Eventos persiste y encola un reenvío con el mismo `activationAttemptId` y el siguiente `activationRetryNumber`. Puede realizar hasta tres reenvíos automáticos (`activationRetryNumber` de `1` a `3`). Agotado ese presupuesto sin un resultado válido, registra `ERROR_PUBLICACION` con `PUBLICATION_UNCONFIRMED`. El reenvío de la outbox conserva el mismo comando y no consume otro reintento. No se agrega una DLQ para este ciclo: el control de reenvíos y su límite pertenecen a Eventos.
+
+Un resultado `REJECTED` es permanente para esa versión y no inicia reenvíos automáticos. Eventos conserva el motivo y el mensaje; la corrección requiere volver a `BORRADOR` y publicar una nueva versión.
 
 ## 2. Cierre efectivo de ventas
 
@@ -511,7 +616,7 @@ Los registros excluyen cuerpos de solicitudes y respuestas, contraseñas y token
 
 **Cliente → Entradas/Ventas. Medio:** HTTP.
 
-- **Disponibilidad pública:** devuelve versión, precios, asientos y cupos disponibles para un evento futuro cuyo inventario se inicializó con éxito. Puede consultarse inmediatamente después de esa inicialización local, sin depender de que Eventos reciba o procese el `SUCCESS` ni marque el evento `PUBLICADO`; esto no implica que el evento sea descubrible en el catálogo público. Antes de procesar `event.published`, esta disponibilidad solo puede consultarse mientras el evento siga siendo futuro (`now < startsAt`). Si existe una versión de inventario operativa y `now >= startsAt`, incluido el instante exacto de inicio, responde `409 EVENT_ALREADY_STARTED`, aunque todavía no se haya procesado `event.published`. Es informativa; una compra vuelve a validar la disponibilidad, que las ventas estén abiertas y el precio autoritativo.
+- **Disponibilidad pública:** devuelve versión, precios, asientos y cupos disponibles para un evento futuro cuyo inventario se inicializó con éxito. Puede consultarse inmediatamente después de esa inicialización local, sin depender de que Eventos reciba o procese el `SUCCESS` ni marque el evento `PUBLICADO`; esto no implica que el evento sea descubrible en el catálogo público. Antes de procesar el comando `event.published` de activación de ventas, esta disponibilidad solo puede consultarse mientras el evento siga siendo futuro (`now < startsAt`). Si existe una versión de inventario operativa y `now >= startsAt`, incluido el instante exacto de inicio, responde `409 EVENT_ALREADY_STARTED`, aunque todavía no se haya procesado `event.published`. Es informativa; una compra vuelve a validar la disponibilidad, que las ventas estén abiertas y el precio autoritativo.
 - **Interfaz HTTP de disponibilidad:** `GET /api/v1/events/{eventId}/availability` es pública, no requiere JWT y no recibe parámetros de consulta. Responde `200` con `eventId`, `configurationVersion`, `seats` y `zones`. Cada asiento disponible informa `zoneId`, `seatNumber` y `price`; cada zona informa `zoneId`, `availableQuantity` y `price`. Un asiento se identifica por la combinación `zoneId` y `seatNumber`; no se usa un `seatId` opaco. Las listas están vacías cuando no hay elementos disponibles de esa modalidad.
 
 Ejemplo de respuesta de disponibilidad (`200`):
@@ -1127,7 +1232,12 @@ Si la misma versión ya tiene una publicación pendiente, la operación responde
 
 ### Reintentar publicación fallida
 
-`POST /api/v1/events/{eventId}/publication-retries` no recibe cuerpo. El propietario o un Administrador puede solicitarlo cuando el evento está en `ERROR_PUBLICACION` por agotamiento de reintentos ante fallos transitorios. Eventos conserva la misma versión de configuración y correlación, genera un `attemptId` nuevo, inicia con `retryNumber: 0`, registra el comando y responde `202 Accepted`:
+`POST /api/v1/events/{eventId}/publication-retries` no recibe cuerpo. El propietario o un Administrador puede solicitarlo cuando el evento está en `ERROR_PUBLICACION` por agotamiento de los reintentos automáticos de la etapa correspondiente, ya sea por errores transitorios o por falta de respuesta. Eventos conserva la misma versión de configuración y correlación, y crea un nuevo ciclo para la etapa que quedó sin confirmar:
+
+- Si falló la inicialización, genera un `attemptId` nuevo, inicia con `retryNumber: 0` y vuelve a enviar el comando de inicialización.
+- Si la inicialización ya terminó con `SUCCESS` y falló la activación, genera un `activationAttemptId` nuevo, inicia con `activationRetryNumber: 0` y vuelve a enviar `event.published`. No repite la inicialización del inventario.
+
+Para un reintento de inicialización responde `202 Accepted`:
 
 ```json
 {
@@ -1138,7 +1248,18 @@ Si la misma versión ya tiene una publicación pendiente, la operación responde
 }
 ```
 
-Si ya hay un reintento pendiente para esa versión, responde `202 Accepted` con el intento existente, sin crear otro comando. Si la publicación falló con `REJECTED`, no se permite reintentar manualmente la misma versión: responde `409 Conflict` con el código y mensaje siguientes. El propietario o un Administrador debe devolver el evento a `BORRADOR`, corregir la configuración y publicar una versión nueva. Si el evento no está en `ERROR_PUBLICACION` o no admite reintento manual y no existe un reintento pendiente, responde `409 Conflict`:
+Para un reintento de activación responde `202 Accepted`:
+
+```json
+{
+  "eventId": "evt-001",
+  "configurationVersion": 1,
+  "activationAttemptId": "act-002",
+  "status": "PENDIENTE_PUBLICACION"
+}
+```
+
+Si ya hay un reintento pendiente para esa versión y etapa, responde `202 Accepted` con el intento existente, sin crear otro comando. Un rechazo permanente (`REJECTED`) de cualquiera de las etapas no admite reintentar la misma versión: el propietario o un Administrador debe devolver el evento a `BORRADOR`, corregir la configuración y publicar una versión nueva. Si el evento no está en `ERROR_PUBLICACION` por agotamiento de reintentos automáticos o no admite reintento manual y no existe un reintento pendiente, responde `409 Conflict`:
 
 ```json
 {

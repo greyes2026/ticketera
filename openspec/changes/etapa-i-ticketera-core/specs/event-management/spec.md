@@ -34,100 +34,180 @@ El sistema SHALL aplicar visibilidad según rol y estado al listar y consultar e
 
 ### Requirement: Publicación asíncrona
 
-El sistema SHALL iniciar publicaciones versionadas y correlacionar cada resultado con evento, versión, intento y reintento. SHALL distinguir resultados exitosos, rechazos permanentes y errores transitorios, y gestionar los reintentos automáticos y manuales según el contrato de publicación.
+El sistema SHALL iniciar publicaciones versionadas y gestionar dos etapas correlacionadas: inicialización operativa del inventario y activación de ventas. SHALL distinguir los resultados de ambas etapas y correlacionar cada resultado con evento, versión y el identificador de intento correspondiente. SHALL gestionar los reintentos automáticos y manuales según el contrato de publicación.
 
 #### Scenario: Primera publicación
 
 - **WHEN** un propietario inicia la publicación de un borrador
-- **THEN** incrementa la versión, registra el comando y responde `202 PENDIENTE_PUBLICACION`
+- **THEN** incrementa la versión, registra el comando de inicialización y responde `202 PENDIENTE_PUBLICACION`
 
-#### Scenario: Publicación exitosa
+#### Scenario: Inicialización exitosa
 
-- **WHEN** recibe `SUCCESS` para la versión y el intento vigentes
-- **THEN** cambia el estado del evento a `PUBLICADO` y registra la notificación `event.published` en su outbox
+- **WHEN** recibe `SUCCESS` de inicialización para la versión y el `attemptId` vigentes
+- **THEN** registra el resultado exitoso de inicialización y encola `event.published` para iniciar la activación de ventas
+- **AND** conserva el evento en `PENDIENTE_PUBLICACION`
+- **AND** genera un nuevo `activationAttemptId` para el ciclo de activación
+- **AND** incluye el `correlationId` vigente y `activationRetryNumber: 0` en el primer comando
 
-#### Scenario: Rechazo permanente
+#### Scenario: Publicación completada
 
-- **WHEN** recibe `REJECTED` de Entradas/Ventas
+- **WHEN** recibe `SUCCESS` de activación para el evento, versión y `activationAttemptId` vigentes
+- **THEN** cambia el estado del evento a `PUBLICADO`
+
+#### Scenario: Rechazo permanente de inicialización
+
+- **WHEN** recibe `REJECTED` de inicialización de Entradas/Ventas
 - **THEN** registra el rechazo y no inicia reintentos automáticos
 
-#### Scenario: Error transitorio
+#### Scenario: Error transitorio de inicialización
 
-- **WHEN** recibe `TECHNICAL_ERROR` de Entradas/Ventas
+- **WHEN** recibe `TECHNICAL_ERROR` de inicialización de Entradas/Ventas
 - **THEN** inicia un reintento automático si queda presupuesto, conservando el `attemptId` y avanzando el `retryNumber`
 
 #### Scenario: Timeout de inicialización
 
-- **WHEN** vence el timeout después de confirmar el envío y verificar su enrutamiento, sin recibir respuesta
+- **WHEN** vence el timeout de inicialización después de confirmar el envío y verificar su enrutamiento, sin recibir respuesta
 - **THEN** considera el resultado transitorio e inicia el siguiente reintento si queda presupuesto
 - **AND** no interpreta el timeout como prueba de que Entradas/Ventas no procesó el comando
 
-#### Scenario: Agotamiento de reintentos automáticos
+#### Scenario: Agotamiento de reintentos de inicialización
 
-- **WHEN** se agotan los tres reintentos automáticos por errores transitorios o timeout
+- **WHEN** se agotan los tres reintentos automáticos de inicialización por errores transitorios o timeout
 - **THEN** registra el estado `ERROR_PUBLICACION` y conserva el último comando para su envío a la DLQ
 - **AND** no reprocesa automáticamente los comandos almacenados en la DLQ
 
-#### Scenario: Resultado tardío válido
+#### Scenario: Resultado tardío válido de inicialización
 
-- **WHEN** llega un `SUCCESS` de la versión y el `attemptId` vigentes después de un timeout o del agotamiento de reintentos
-- **THEN** acepta el éxito y actualiza el estado a `PUBLICADO` sin repetir efectos
+- **WHEN** llega un `SUCCESS` de inicialización correspondiente a la versión y al `attemptId` vigentes después de un timeout o del agotamiento de reintentos
+- **THEN** registra la inicialización exitosa e inicia la activación de ventas si ese ciclo sigue vigente
+- **AND** no marca todavía el evento como `PUBLICADO`
 
-#### Scenario: Resultado duplicado o desactualizado
+#### Scenario: Resultado duplicado o desactualizado de inicialización
 
-- **WHEN** llega un resultado duplicado o correspondiente a otra versión o a un `attemptId` reemplazado
+- **WHEN** llega un resultado de inicialización duplicado o correspondiente a otra versión o a un `attemptId` reemplazado
 - **THEN** no repite efectos ni modifica el estado vigente
 
-#### Scenario: Reintento manual permitido
+#### Scenario: Timeout de activación
 
-- **WHEN** se agotaron los reintentos automáticos por errores transitorios o timeout
-- **THEN** permite iniciar un nuevo intento conservando `eventId`, `configurationVersion` y `correlationId`
+- **WHEN** vence el timeout de activación después de confirmar el envío y verificar su enrutamiento, sin recibir un resultado
+- **THEN** reenvía `event.published` si queda presupuesto de reintentos automáticos
+- **AND** conserva el mismo `activationAttemptId` e incrementa `activationRetryNumber` al persistir y encolar cada reenvío
+- **AND** no interpreta el timeout como prueba de que Ventas no procesó el comando
+
+#### Scenario: Agotamiento de reintentos de activación
+
+- **WHEN** se agotan los tres reintentos automáticos de activación sin recibir un resultado
+- **THEN** registra el estado global `ERROR_PUBLICACION` con motivo `PUBLICATION_UNCONFIRMED`
+- **AND** conserva `activationStatus: PENDING` porque no recibió un resultado de Ventas
+- **AND** no envía los comandos de activación a la DLQ
+
+#### Scenario: Resultado tardío válido de activación
+
+- **WHEN** llega `SUCCESS` de activación para el evento, versión y `activationAttemptId` vigentes después de un timeout o del agotamiento de reintentos
+- **THEN** acepta el éxito y actualiza el estado global a `PUBLICADO` sin repetir efectos
+
+#### Scenario: Rechazo permanente de activación
+
+- **WHEN** llega `REJECTED` de activación para el ciclo vigente
+- **THEN** registra `activationStatus: REJECTED`, junto con su motivo y mensaje
+- **AND** cambia el estado global de publicación a `ERROR_PUBLICACION` y refleja la causa en `reason` y `message`
+- **AND** no inicia reintentos automáticos de activación
+
+#### Scenario: Resultado duplicado o desactualizado de activación
+
+- **WHEN** llega un resultado de activación duplicado o correspondiente a otra versión o a un `activationAttemptId` reemplazado
+- **THEN** no repite efectos ni modifica el estado vigente
+
+#### Scenario: Reintento manual de inicialización
+
+- **WHEN** la inicialización agotó sus reintentos automáticos por errores transitorios o timeout
+- **THEN** permite iniciar un nuevo intento de inicialización conservando `eventId`, `configurationVersion` y `correlationId`
 - **AND** genera un nuevo `attemptId` e inicia con `retryNumber: 0`
 
-#### Scenario: Reintento manual rechazado permanentemente
+#### Scenario: Reintento manual de activación
+
+- **WHEN** la inicialización finalizó exitosamente y la activación quedó en `ERROR_PUBLICACION` por agotamiento de reintentos automáticos sin recibir un resultado de negocio
+- **THEN** permite iniciar un nuevo ciclo de activación sin repetir la inicialización
+- **AND** conserva `eventId`, `configurationVersion` y `correlationId`
+- **AND** genera un nuevo `activationAttemptId` e inicia con `activationRetryNumber: 0`
+- **AND** restablece el estado global a `PENDIENTE_PUBLICACION` y limpia los motivos y mensajes del ciclo de activación anterior
+
+#### Scenario: Reintento manual de activación rechazado
+
+- **WHEN** la activación finalizó con un resultado `REJECTED` de negocio
+- **THEN** no permite iniciar otro ciclo de activación para la misma versión
+- **AND** requiere corregir la condición que produjo el rechazo e iniciar una nueva publicación con una nueva versión
+
+#### Scenario: Reintento manual de activación cuando ya está publicada
+
+- **WHEN** la activación finalizó exitosamente y el evento está `PUBLICADO`
+- **THEN** no permite iniciar un nuevo ciclo de activación
+
+#### Scenario: Reintento manual rechazado permanentemente en inicialización
 
 - **WHEN** el último resultado de inicialización fue `REJECTED`
 - **THEN** no permite reintentar la misma versión
 - **AND** requiere volver a `BORRADOR`, corregir la configuración e iniciar una nueva publicación con una nueva versión
 
 #### Scenario: Garantía de publicación y enrutamiento
+
 - **WHEN** se publica un mensaje hacia RabbitMQ utilizando publisher confirms y la marca `mandatory`
-- **THEN** se verifica la aceptación del mensaje por el broker y se gestionan los mensajes devueltos cuando el mensaje no puede enrutarse a ninguna cola.
+- **THEN** se verifica la aceptación del mensaje por el broker y se gestionan los mensajes devueltos cuando el mensaje no puede enrutarse a ninguna cola
 
 ### Requirement: Consulta del estado de publicación
 
-El sistema SHALL permitir consultar el estado de publicación de un evento, incluyendo su versión de configuración y, cuando corresponda, el motivo del resultado.
+El sistema SHALL permitir consultar el estado general de publicación y, cuando corresponda, el estado específico de la etapa de activación, incluyendo la versión de configuración y los motivos y mensajes asociados.
+
+- `status`, `reason` y `message` SHALL reflejar el estado general de la publicación.
+- `activationStatus`, `activationReason` y `activationMessage` SHALL reflejar el resultado de la etapa de activación y podrán ser nulos o estar pendientes hasta que esa etapa comience.
+- Cuando falle la activación y la publicación pase a `ERROR_PUBLICACION`, ambos niveles podrán expresar la misma causa: el nivel global representa el cierre de la publicación y el nivel de activación conserva el detalle de esa etapa.
 
 #### Scenario: Consulta de borrador sin publicaciones anteriores
 
 - **WHEN** se consulta un evento en `BORRADOR` que nunca inició una publicación
 - **THEN** responde `200 OK` con estado `BORRADOR` y `configurationVersion: null`
 
-#### Scenario: Consulta de publicación pendiente
+#### Scenario: Consulta durante la inicialización
 
-- **WHEN** se consulta un evento cuya publicación fue iniciada y todavía no tiene un resultado definitivo
-- **THEN** responde `200 OK` con la versión correspondiente y estado `PENDIENTE_PUBLICACION`
+- **WHEN** se consulta un evento cuya inicialización fue iniciada y todavía no tiene un resultado definitivo
+- **THEN** responde `200 OK` con la versión correspondiente y estado global `PENDIENTE_PUBLICACION`
+- **AND** los campos de activación todavía no registran un resultado
+
+#### Scenario: Consulta durante la activación
+
+- **WHEN** se consulta un evento cuya inicialización finalizó exitosamente y cuya activación está en curso
+- **THEN** responde `200 OK` con estado global `PENDIENTE_PUBLICACION` y `activationStatus: PENDING`
 
 #### Scenario: Consulta de publicación exitosa
 
-- **WHEN** se consulta un evento cuya publicación fue exitosa
-- **THEN** responde `200 OK` con estado `PUBLICADO` y su versión correspondiente
+- **WHEN** se consulta un evento cuya activación finalizó exitosamente
+- **THEN** responde `200 OK` con estado global `PUBLICADO` y su versión correspondiente
+- **AND** informa `activationStatus: SUCCESS`
 
-#### Scenario: Consulta después del agotamiento de reintentos
+#### Scenario: Consulta después del agotamiento de reintentos de inicialización
 
-- **WHEN** se consulta un evento que agotó los reintentos automáticos sin recibir respuesta de Entradas/Ventas debido a timeouts
-- **THEN** responde `200 OK` con estado `ERROR_PUBLICACION` y motivo `PUBLICATION_UNCONFIRMED`
+- **WHEN** se consulta un evento cuya inicialización agotó los reintentos automáticos sin recibir respuesta debido a timeouts
+- **THEN** responde `200 OK` con estado global `ERROR_PUBLICACION` y motivo `PUBLICATION_UNCONFIRMED`
 - **AND** no devuelve automáticamente el evento a `BORRADOR`
 
-#### Scenario: Consulta después del agotamiento por error de procesamiento
+#### Scenario: Consulta después del agotamiento de reintentos de activación
 
-- **WHEN** se consulta un evento que agotó los reintentos automáticos y cuyo último resultado fue `TECHNICAL_ERROR`
-- **THEN** responde `200 OK` con estado `ERROR_PUBLICACION` y motivo `PROCESSING_ERROR`
+- **WHEN** se consulta un evento cuya activación agotó los reintentos automáticos sin recibir respuesta de Ventas
+- **THEN** responde `200 OK` con estado global `ERROR_PUBLICACION` y motivo `PUBLICATION_UNCONFIRMED`
+- **AND** mantiene `activationStatus: PENDING` porque no se recibió un resultado de Ventas
+- **AND** informa `activationReason: PUBLICATION_UNCONFIRMED` y un `activationMessage` generado por Eventos para indicar que no recibió respuesta dentro del límite de reintentos
+
+#### Scenario: Consulta después de un rechazo de activación
+
+- **WHEN** se consulta un evento cuya activación fue rechazada
+- **THEN** responde `200 OK` con estado global `ERROR_PUBLICACION`
+- **AND** informa `activationStatus: REJECTED`, `activationReason` y `activationMessage`
+- **AND** `reason` y `message` reflejan la causa del fallo global
 
 #### Scenario: Consulta por propietario o Administrador
 
 - **WHEN** el propietario del evento o un Administrador consulta su estado de publicación
-- **THEN** recibe los datos permitidos del estado de publicación
+- **THEN** recibe los datos permitidos del estado global y de la etapa de activación
 
 #### Scenario: Consulta sin permisos
 
