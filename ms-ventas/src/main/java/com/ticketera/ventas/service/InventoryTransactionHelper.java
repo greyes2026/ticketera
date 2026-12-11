@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -103,18 +104,16 @@ public class InventoryTransactionHelper {
             );
         }
 
-        // Step 4: Check if version is obsolete (less than current version)
-        var maxVersion = configRepository.findMaxConfigurationVersionByEventId(command.eventId());
-        if (maxVersion.isPresent() && command.configurationVersion() < maxVersion.get()) {
+        // Step 4: Lock the latest existing version (coordinates with sales close and purchases)
+        // and check if the command version is obsolete against it
+        var previousVersion = lockLatestVersion(command.eventId());
+        if (previousVersion.isPresent() && command.configurationVersion() < previousVersion.get().getConfigurationVersion()) {
             logger.warn("Version is obsolete: eventId={}, version={}, maxVersion={}", 
-                    command.eventId(), command.configurationVersion(), maxVersion.get());
+                    command.eventId(), command.configurationVersion(), previousVersion.get().getConfigurationVersion());
             throw new ValidationException("Existe una versión posterior vigente.");
         }
 
-        // Step 5: Check if previous version exists, and if it has sales
-        var previousVersion = configRepository
-                .findByEventIdAndConfigurationVersion(command.eventId(), command.configurationVersion() - 1);
-
+        // Step 5: Check if the locked latest version has sales
         if (previousVersion.isPresent()) {
             // Note: hasSales will propagate exceptions if BD query fails
             if (hasSales(previousVersion.get())) {
@@ -294,6 +293,26 @@ public class InventoryTransactionHelper {
                 }
             }
         }
+    }
+
+    // Locks the max version row and revalidates the max after acquiring the lock; if another
+    // transaction committed a newer version while waiting, locks that one instead.
+    private Optional<InventoryConfiguration> lockLatestVersion(String eventId) {
+        Optional<Integer> max = configRepository.findMaxConfigurationVersionByEventId(eventId);
+        while (max.isPresent()) {
+            Optional<InventoryConfiguration> locked =
+                    configRepository.findByEventIdAndConfigurationVersionForUpdate(eventId, max.get());
+            Optional<Integer> current = configRepository.findMaxConfigurationVersionByEventId(eventId);
+            if (current.equals(max)) {
+                if (locked.isEmpty()) {
+                    throw new IllegalStateException("No se pudo bloquear la versión máxima existente: eventId="
+                            + eventId + ", version=" + max.get());
+                }
+                return locked;
+            }
+            max = current;
+        }
+        return Optional.empty();
     }
 
     private boolean hasSales(InventoryConfiguration config) {

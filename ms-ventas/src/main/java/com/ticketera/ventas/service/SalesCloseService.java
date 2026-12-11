@@ -34,6 +34,16 @@ public class SalesCloseService {
                 .orElseThrow(() -> new SalesCloseException("CONFIGURATION_VERSION_MISMATCH",
                         "La versión solicitada no es la versión operativa."));
 
+        // Con el bloqueo ya tomado, solo la versión operativa (máxima) puede cerrarse,
+        // aunque una versión anterior ya figure como cerrada
+        Integer operativeVersion = inventoryConfigRepository
+                .findMaxConfigurationVersionByEventId(eventId)
+                .orElse(null);
+        if (!configurationVersion.equals(operativeVersion)) {
+            throw new SalesCloseException("CONFIGURATION_VERSION_MISMATCH",
+                    "La versión solicitada no es la versión operativa.");
+        }
+
         // If already closed, return success (idempotent, do not reopen)
         if (inventory.getClosed()) {
             return new SalesCloseResponse(eventId, configurationVersion, "CLOSED");
