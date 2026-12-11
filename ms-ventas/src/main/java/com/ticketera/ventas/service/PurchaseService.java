@@ -161,6 +161,15 @@ public class PurchaseService {
                 .orElseThrow(() -> new PurchaseException("CONFIGURATION_VERSION_MISMATCH",
                         "La versión de inventario no está vigente."));
 
+        // Revalidación tras el bloqueo: otra transacción pudo confirmar una versión posterior mientras esperábamos
+        Integer maxVersionAfterLock = inventoryConfigRepository
+                .findMaxConfigurationVersionByEventId(request.getEventId())
+                .orElse(null);
+        if (!request.getConfigurationVersion().equals(maxVersionAfterLock)) {
+            throw new PurchaseException("CONFIGURATION_VERSION_MISMATCH",
+                    "La versión de inventario no está vigente.");
+        }
+
         if (!Boolean.TRUE.equals(inventory.getSalesEnabled()) || Boolean.TRUE.equals(inventory.getClosed())) {
             throw new PurchaseException("SALE_NOT_OPEN", "Las ventas del evento no están abiertas.");
         }
