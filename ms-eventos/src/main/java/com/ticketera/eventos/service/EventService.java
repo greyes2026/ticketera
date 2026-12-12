@@ -74,7 +74,18 @@ public class EventService {
             eventZoneRepository.save(zone);
         }
         
-        return new EventResponse(event.getEventId(), event.getStatus());
+        EventResponse response = new EventResponse(event.getEventId(), event.getStatus());
+        response.setName(event.getName());
+        response.setDescription(event.getDescription());
+        response.setType(event.getType());
+        response.setCategoryId(event.getCategoryId());
+        response.setLocation(event.getLocation());
+        response.setStartsAt(event.getStartsAt().toString());
+        response.setParticipants(request.getParticipants());
+        response.setZones(zones.stream()
+                .map(this::mapZoneToResponse)
+                .collect(Collectors.toList()));
+        return response;
     }
     
     @Transactional

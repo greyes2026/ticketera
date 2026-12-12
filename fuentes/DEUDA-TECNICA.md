@@ -1,58 +1,78 @@
 # Deuda técnica conocida
 
-## Tarea 2.2 — Control de envíos pendientes del Outbox
+## 1. Control de envíos pendientes del Outbox — `ms-eventos`
 
-- **Componente:** `ms-eventos`, `OutboxDeliveryScheduler`.
-- **Estado:** limitación conocida del MVP.
-- **Origen:** implementación del mecanismo de protección contra envíos duplicados mediante el conjunto `inFlight`.
+### Problema
 
-### Descripción
+El mecanismo `inFlight` mantiene en memoria los identificadores de mensajes pendientes de confirmación de RabbitMQ sin un mecanismo de expiración que los libere automáticamente ni coordinación entre múltiples réplicas del servicio.
 
-El scheduler registra en `inFlight` los identificadores de los mensajes Outbox que están esperando confirmación de RabbitMQ. El identificador se libera cuando se recibe una confirmación, un rechazo, un mensaje devuelto o se produce un error durante el envío o su procesamiento.
+### Impacto
 
-Actualmente, los identificadores no tienen un vencimiento asociado.
+Ante la pérdida de una confirmación del broker, el identificador permanece bloqueado durante el ciclo de vida de la instancia. En despliegues horizontales, el control local no garantiza exclusión global.
 
-### Limitación
+### Acción propuesta
 
-Si una confirmación de RabbitMQ queda pendiente indefinidamente y no se produce ningún error, el identificador permanece en `inFlight` mientras la instancia de `ms-eventos` continúe ejecutándose.
+Incorporar un mecanismo de expiración temporal (TTL) para las entradas `inFlight` y evaluar coordinación distribuida en escenarios multi-instancia.
 
-En consecuencia, los siguientes ciclos del scheduler omiten ese mensaje y no vuelven a enviarlo.
+### Estado
 
-La protección implementada es local a cada instancia y no coordina envíos entre varias instancias del servicio.
+Limitación conocida y aceptada para el alcance del MVP (despliegue de instancia única).
 
-### Impacto y alcance
+***
 
-Es una limitación técnica conocida, no bloqueante para el alcance actual del MVP.
+## 2. Política de excepciones y reintentos en inicialización de inventario — `ms-eventos` / `ms-ventas`
 
-No modifica el contrato de publicación ni las reglas funcionales acordadas para la Tarea 2.2.
+### Problema
 
-### Posible evolución
+La clasificación actual de excepciones durante la inicialización de inventario no distingue de forma exhaustiva todos los errores técnicos transitorios de los rechazos definitivos.
 
-Incorporar un mecanismo de vencimiento de los envíos pendientes y recuperación controlada, contemplando la posibilidad de que RabbitMQ haya recibido el mensaje aunque su confirmación no haya llegado al servicio.
+### Impacto
 
-La evolución deberá preservar la deduplicación y la idempotencia del procesamiento.
+Determinados fallos transitorios podrían tratarse como errores no recuperables sin agotar la política de reintentos. La validación integral del escenario de agotamiento de reintentos y derivación a la DLQ quedó pendiente para una fase posterior de pruebas de resiliencia.
 
----
+### Acción propuesta
 
-## Pruebas de integración con PostgreSQL real
+Refinar la taxonomía de excepciones reintentables y completar las pruebas de integración sobre la DLQ.
 
-- **Componente:** `ms-eventos`.
-- **Estado:** pendiente de validación.
-- **Origen:** pruebas realizadas durante la implementación centradas en pruebas unitarias y de regresión.
+### Estado
+Pendiente de refinamiento y validación de resiliencia.
 
-### Descripción
+***
 
-Queda pendiente ejecutar pruebas de integración utilizando una instancia real de PostgreSQL.
+##  3. Alineación de longitud de rutas en auditoría — `ms-identidad` / `ms-bitacora`
 
-### Validaciones pendientes
+### Problema
 
-- Verificar la persistencia y recuperación de los datos.
-- Verificar el comportamiento de las transacciones.
-- Validar las consultas y operaciones de acceso a datos.
-- Comprobar la ejecución de las migraciones sobre PostgreSQL.
+Existe una discrepancia en la longitud máxima admitida para el campo de ruta entre el contrato `contratos-v2.md`, la validación del consumidor y el esquema de persistencia en `ms-bitacora`.
 
-### Impacto y alcance
+### Impacto
 
-La suite de pruebas existente no sustituye esta validación con el motor de BD utilizado por el servicio.
+Las rutas que exceden el límite de persistencia pueden ser rechazadas. Esto puede provocar reintentos indefinidos desde el emisor cuando no se recibe la confirmación de aplicación o pérdida de eventos cuando opera el mecanismo de publicación alternativa (*fallback*).
 
-La verificación deberá realizarse como parte de las pruebas transversales de integración de la Primera Entrega.
+### Acción propuesta
+
+Alinear la restricción de longitud entre `contratos-v2.md`, las reglas de validación y la columna correspondiente en la BD.
+
+### Estado
+
+Identificado; pendiente de alineación del contrato, la validación y el esquema de persistencia.
+
+***
+
+##  4. Evolución del modelo de Identidad: Alta directa de organizadores — `ms-identidad`
+
+### Problema
+
+El flujo actual requiere registrar al usuario con rol `CLIENTE` y asignar posteriormente el rol `EVENT_OWNER` mediante una operación administrativa, al no existir un endpoint de registro específico para organizadores.
+
+### Impacto
+
+El alta requiere dos pasos y una intervención administrativa, lo que añade fricción operativa si se desea habilitar el autorregistro de organizadores en el futuro.
+
+### Acción propuesta
+
+Diseñar un flujo dedicado de solicitud y alta de organizadores, manteniendo compatibilidad con el modelo de roles vigente.
+
+### Estado
+
+Decisión de diseño aceptada para el MVP; no constituye un incumplimiento del contrato actual.
