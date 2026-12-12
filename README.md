@@ -1,60 +1,208 @@
-# Ticketera Virtual — Etapa I: Core
+# Ticketera Virtual — Etapa I
 
-## Descripción
+Backend de una ticketera para gestionar usuarios, eventos, inventario, compras y auditoría.
+Este README resume el estado implementado y sirve como índice de entrada a sus recursos.
 
-Desarrollo del núcleo funcional de la Ticketera Virtual, que comprende backend, APIs, autenticación, gestión de eventos, compra de tickets y mockups de los principales flujos.
+## Proyecto y stack
 
-## Microservicios
+Etapa I entrega un MVP distribuido en cuatro microservicios Spring Boot. Los endpoints
+protegidos validan JWT RS256; RabbitMQ transporta flujos asíncronos entre
+servicios y PostgreSQL mantiene datos separados por dominio.
 
-| Microservicio | Responsabilidad |
+| Tecnología | Uso comprobado |
 |---|---|
-| Identidad y acceso | Registro, autenticación, emisión de JWT y administración de permisos. |
-| Gestión de eventos | Creación, edición, consulta, publicación y despublicación de eventos. |
-| Inventario y compras | Inicialización de inventario, consulta de disponibilidad y procesamiento de compras. |
-| Bitácora y auditoría | Registro, replicación y consulta administrativa de eventos de auditoría. |
+| Java 21 y Spring Boot 3.5.7 | Implementación de los cuatro servicios. |
+| Spring Web, Security y Data JPA | APIs HTTP, autorización y persistencia. |
+| PostgreSQL 16 y Flyway | Bases de datos y migraciones de esquema. |
+| RabbitMQ 3 | Publicación de eventos de dominio y replicación de auditoría. |
+| Docker Compose | Levanta PostgreSQL y RabbitMQ para desarrollo local. |
+| Maven | Cada microservicio tiene su propio `pom.xml`; no hay POM raíz ni Maven Wrapper. |
 
-## Organización del equipo
+No hay una dependencia o servicio Redis en las configuraciones ni en los flujos actuales.
+Los mockups son HTML estático; no constituyen un frontend conectado.
 
-| Área | Tareas | Responsable |
-|---|---|---|
-| Identidad y acceso | 1.1 a 1.4 | Cristian |
-| Gestión de eventos | 2.1 a 2.4 | Gustavo |
-| Inventario y compras | 3.1 a 3.5 | Gustavo |
-| Bitácora y auditoría | 4.1 a 4.4 | Cristian |
-| Integración del sistema | 5.1 a 5.3 | Gustavo |
+## Arquitectura y estructura
 
-## Documentación del proyecto
+Cada microservicio conserva su propia base de datos. No comparten tablas: se coordinan por
+RabbitMQ y por llamadas HTTP internas puntuales, de acuerdo con los contratos disponibles.
 
-Los artefactos y acuerdos técnicos se encuentran organizados en:
+| Servicio | Puerto | Responsabilidad |
+|---|---:|---|
+| `ms-identidad` | 8081 | Registro de clientes, login, emisión de JWT y administración de clientes y del rol `EVENT_OWNER`. |
+| `ms-eventos` | 8082 | Eventos, visibilidad, publicación, estado y despublicación. |
+| `ms-ventas` | 8083 | Inicialización de inventario, disponibilidad, cierre de ventas y compras. |
+| `ms-bitacora` | 8084 | Recepción, persistencia y consulta administrativa de auditoría. |
 
-- `openspec/ADRs.md`: decisiones técnicas aprobadas.
-- `openspec/changes/etapa-i-ticketera-core/proposal.md`: alcance y objetivos de la etapa.
-- `openspec/changes/etapa-i-ticketera-core/design.md`: diseño técnico.
-- `openspec/changes/etapa-i-ticketera-core/specs/`: especificaciones funcionales.
-- `openspec/changes/etapa-i-ticketera-core/tasks.md`: tareas de implementación.
-- `openspec/changes/etapa-i-ticketera-core/contratos-v2.md`: contratos de integración entre servicios.
+PostgreSQL y RabbitMQ escuchan, respectivamente, en los puertos 5432 y 5672. Compose
+también publica la consola de administración de RabbitMQ en 15672.
 
-## Flujo de trabajo
+### Estructura del repositorio
 
-El desarrollo se organiza mediante OpenSpec, en tres etapas incrementales. Cada etapa se gestiona como un *change*, siguiendo el flujo:
+```text
+.
+├── ms-identidad/       # API, seguridad y migraciones de identidad
+├── ms-eventos/         # API, publicación y modelo de eventos
+├── ms-ventas/          # API, inventario, compras y tickets
+├── ms-bitacora/        # consumidor y consulta de auditoría
+├── docs/
+│   ├── openapi/        # especificaciones HTTP por servicio
+│   └── mockups/        # prototipo HTML estático
+├── openspec/
+│   ├── specs/
+│   │   ├── audit-logging/
+│   │   ├── event-management/
+│   │   ├── identity-access/
+│   │   └── sales-inventory/
+│   ├── changes/
+│   │   └── archive/
+│   │       └── 2026-12-12-etapa-i-ticketera-core/
+│   ├── ADRs.md
+│   └── config.yaml
+├── fuentes/
+│   ├── DEUDA-TECNICA.md
+│   ├── EXPLORACION-ETAPA-I.md
+│   └── Enunciado-TP-2026.md
+├── scripts/            # utilidad de ejecución local
+├── docker-compose.yml  # PostgreSQL y RabbitMQ
+└── init-databases.sql  # bases locales de cada microservicio
+```
 
-**`proposal → specs → design → tasks → implement → archive`**
+### Comunicación entre servicios
 
-Las pautas de contribución, ramas, pruebas y CI se documentan en `CONTRIBUTE.md`.
+- Al publicar un evento, Eventos envía por RabbitMQ los comandos para inicializar y activar
+  el inventario de Ventas; Ventas devuelve resultados y Eventos actualiza el estado.
+- Durante la despublicación, Eventos solicita a Ventas el cierre de ventas por HTTP.
+  Ventas consulta a Eventos por HTTP para verificar la existencia de un evento cuando lo
+  necesita. Son integraciones internas, no pantallas ni APIs de consumidor final.
+- Identidad y Bitácora publican eventos de auditoría mediante RabbitMQ; Bitácora los
+  persiste y ofrece su consulta administrativa. La emisión HTTP instrumentada actualmente
+  está en esos dos servicios; no se debe asumir cobertura uniforme de Eventos y Ventas.
 
-### Flujo de ramas y decisiones
+## Funcionalidades implementadas
 
-El equipo trabajará con ramas de funcionalidad alineadas a los microservicios o áreas asignadas. Queda a criterio de cada desarrollador trabajar en ramas individuales por microservicio o agrupar sus servicios en una rama de trabajo, integrando siempre los cambios hacia la rama compartida mediante Pull Requests.
+- **Identidad:** registro público como `CLIENTE`, autenticación y emisión de JWT. Un
+  administrador puede buscar clientes por correo y asignar o revocar `EVENT_OWNER`.
+- **Eventos:** creación y edición permitida de eventos, consulta pública y ampliada,
+  publicación asíncrona, consulta de estado y despublicación. La edición general exige
+  propiedad; el administrador puede modificar la descripción mediante la operación
+  específica y gestionar publicaciones.
+- **Inventario y ventas:** disponibilidad para localidades numeradas y zonas por cantidad,
+  control de inventario y compra idempotente de entradas.
+- **Auditoría:** registro y replicación de eventos HTTP `INICIADA` y `CIERRE`, persistencia
+  central y búsqueda administrativa paginada.
+- **Pago:** Ventas usa un emulador para aprobar o rechazar el resultado de la compra. No
+  existe integración con una pasarela de pagos real ni se solicitan datos de tarjeta.
 
-Durante la implementación, la comunicación entre servicios se regirá por los contratos definidos en `contratos-v2.md`, mientras que las decisiones técnicas y los parches de diseño se regirán por `openspec/ADRs.md`. Cualquier modificación de estos contratos o decisiones requerirá revisión y acuerdo previo entre los desarrolladores antes de su integración.
+Los esquemas, rutas y respuestas HTTP están en [docs/openapi/](docs/openapi/). Los mensajes
+RabbitMQ se especifican en el contrato de integración disponible.
 
-## Entregables
+## Persistencia y bases de datos
 
-- `CONTRIBUTE.md` con el flujo de trabajo del equipo.
-- Changes de OpenSpec archivados con sus especificaciones, diseño y tareas.
-- Mockups de los flujos principales.
-- APIs funcionales.
-- Pruebas de unidad e integración.
-- Datos iniciales variados.
-- Entorno reproducible para desarrollo y evaluación.
-- Bitácora de documentación del proyecto.
+Compose crea cuatro bases PostgreSQL independientes:
+
+| Base | Tablas principales según las migraciones |
+|---|---|
+| `ticketera_identidad` | `users`, `user_roles` y `audit_outbox`. |
+| `ticketera_eventos` | `events`, `event_publications`, `participants`, `event_participants`, `event_zones`, `zone_seats` y `outbox`. |
+| `ticketera_ventas` | `inventory_configurations`, `inventory_zones`, `numbered_seats`, `initialization_history`, `purchases`, `tickets`, `idempotency_keys` y `outbox`. |
+| `ticketera_bitacora` | `audit_logs`, `audit_outbox` y `ack_outbox`. |
+
+Flyway aplica las migraciones desde `src/main/resources/db/migration/` dentro de cada
+microservicio. Hibernate valida el esquema al iniciar; no crea ni actualiza tablas.
+`init-databases.sql` solo crea las cuatro bases vacías para el contenedor PostgreSQL.
+
+## Ejecución local
+
+### Requisitos
+
+- Java 21 y Maven instalados; no hay Maven Wrapper.
+- Docker con el plugin Docker Compose.
+- Bash, `curl`, `ps`, `grep` y `ss` o Python 3 para las comprobaciones del lanzador.
+
+### Configuración
+
+Compose levanta únicamente PostgreSQL y RabbitMQ; los microservicios se ejecutan como procesos Java locales. La configuración de aplicación apunta a `localhost` por defecto.
+
+El repositorio incluye el archivo `.env` con las variables necesarias para PostgreSQL, RabbitMQ, JWT, autenticación entre servicios y aprovisionamiento del administrador inicial. No es necesario crear ni copiar otro archivo de configuración.
+
+### Levantar infraestructura y servicios
+
+Desde la raíz del repositorio:
+
+```bash
+docker compose up -d
+```
+
+En un volumen PostgreSQL nuevo, Compose ejecuta `init-databases.sql` y crea las cuatro bases vacías. Este script solo se ejecuta al inicializar un directorio de datos nuevo; si existe un volumen anterior, hay que comprobar el estado de las bases antes de restaurar.
+
+Restaurá los respaldos antes de iniciar los microservicios:
+
+```bash
+for db in ticketera_identidad ticketera_eventos ticketera_ventas ticketera_bitacora; do
+  docker exec -i ticketera-postgres pg_restore -U postgres -d "$db" < "database/backup/${db}.dump" || exit 1
+done
+```
+
+Los archivos están en formato PostgreSQL custom. Cada respaldo contiene el esquema, los datos y el historial de Flyway. No ejecutes la restauración sobre bases que ya contengan datos.
+
+Compilá los cuatro microservicios:
+
+```bash
+for servicio in ms-identidad ms-eventos ms-ventas ms-bitacora; do
+  mvn -f "$servicio/pom.xml" package
+done
+```
+
+Iniciá los servicios:
+
+```bash
+bash scripts/servicios-docentes.sh start
+```
+
+El lanzador requiere los JAR `1.0.0` generados en los directorios `target/`, carga `.env`, verifica los puertos y espera que cada servicio devuelva HTTP 200 y `status: UP` en `/actuator/health`. Flyway valida el historial de migraciones existente al iniciar.
+
+Revisá estado y salud con:
+
+```bash
+bash scripts/servicios-docentes.sh status
+curl -fsS http://localhost:8081/actuator/health
+curl -fsS http://localhost:8082/actuator/health
+curl -fsS http://localhost:8083/actuator/health
+curl -fsS http://localhost:8084/actuator/health
+```
+
+Para detener los servicios Java:
+
+```bash
+bash scripts/servicios-docentes.sh stop
+```
+
+Para detener la infraestructura:
+
+```bash
+docker compose down
+```
+
+## Documentación y recursos
+
+| Recurso | Contenido |
+|---|---|
+| [docs/openapi/](docs/openapi/) | OpenAPI 3.0.3 de [Identidad](docs/openapi/identidad.yaml), [Eventos](docs/openapi/eventos.yaml), [Ventas](docs/openapi/ventas.yaml) y [Bitácora](docs/openapi/bitacora.yaml). |
+| [docs/mockups/](docs/mockups/) | Prototipo estático y navegable para visualizar recorridos, pantallas y permisos. No llama al backend ni ejecuta operaciones. |
+| [scripts/](scripts/) | `servicios-docentes.sh` inicia, detiene y consulta el estado de los microservicios. |
+| [openspec/specs/](openspec/specs/) | Especificaciones vigentes de Identidad, Eventos, Ventas y Bitácora. |
+| [openspec/ADRs.md](openspec/ADRs.md) | Decisiones y parches de MVP aprobados. |
+| [Change archivado de Etapa I](openspec/changes/archive/2026-12-12-etapa-i-ticketera-core/) | [Propuesta](openspec/changes/archive/2026-12-12-etapa-i-ticketera-core/proposal.md), [diseño](openspec/changes/archive/2026-12-12-etapa-i-ticketera-core/design.md), [tareas](openspec/changes/archive/2026-12-12-etapa-i-ticketera-core/tasks.md) y registro de la etapa completada. |
+| [contratos-v2.md](openspec/changes/archive/2026-12-12-etapa-i-ticketera-core/contratos-v2.md) | Contrato de mensajes e integraciones entre servicios. |
+| [fuentes/DEUDA-TECNICA.md](fuentes/DEUDA-TECNICA.md) | Limitaciones conocidas y aspectos pendientes de evolución. |
+| [fuentes/EXPLORACION-ETAPA-I.md](fuentes/EXPLORACION-ETAPA-I.md) | Exploración inicial del MVP: criterios, decisiones y contratos de alto nivel que antecedieron al diseño y la implementación. Documento histórico, no normativo. |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Pautas de contribución del repositorio. |
+| [CREDENCIALES-EVALUACION.md](CREDENCIALES-EVALUACION.md) | Usuarios y contraseñas de las cuentas de evaluación y sus roles. |
+| [database/backup/](database/backup/) | Respaldos PostgreSQL de las cuatro bases de datos, preparados para restaurar el entorno de evaluación. |
+
+## Alcance de Etapa I
+
+Incluye identidad y roles, gestión y publicación de eventos, inventario, compra de entradas
+con pago simulado y consulta administrativa de auditoría. No incluye una pasarela de pago
+real, devoluciones, cancelaciones de compra, búsqueda avanzada ni un frontend conectado.
+No se implementa una transición automática ni un endpoint para finalizar eventos.

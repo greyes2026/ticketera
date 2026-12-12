@@ -1,0 +1,291 @@
+openapi: 3.0.3
+info:
+  title: API de ms-bitacora
+  version: 1.0.0
+  description: API HTTP implementada por el microservicio de bitácora.
+servers:
+  - url: /
+tags:
+  - name: Auditoría
+  - name: Salud
+paths:
+  /api/v1/admin/audit-logs:
+    get:
+      tags:
+        - Auditoría
+      summary: Consultar eventos de auditoría
+      description: |
+        Requiere un JWT RS256 válido con rol ADMINISTRADOR. Devuelve eventos independientes ordenados
+        por occurredAt descendente y, en caso de empate, por id descendente. No combina INICIADA y
+        CIERRE. Los parámetros de filtro definidos no pueden repetirse; los parámetros desconocidos
+        se ignoran. La consulta puede responder 503 antes de autenticar si el filtro no logra registrar
+        el evento INICIADA; un fallo al registrar CIERRE no altera la respuesta original.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: true
+          description: Página desde 1; entero positivo sin valor predeterminado.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 2147483647
+        - name: size
+          in: query
+          required: true
+          description: Tamaño de página; entero positivo sin valor predeterminado.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 2147483647
+        - name: from
+          in: query
+          required: false
+          description: Límite inclusivo inferior en ISO 8601 con offset explícito.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: Límite inclusivo superior en ISO 8601 con offset explícito; no puede ser anterior a from.
+          schema:
+            type: string
+            format: date-time
+        - name: service
+          in: query
+          required: false
+          description: Servicio emisor exacto.
+          schema:
+            type: string
+            enum:
+              - identity
+              - audit
+              - events
+              - sales
+        - name: httpStatus
+          in: query
+          required: false
+          description: Código HTTP entero de tres dígitos, entre 100 y 599.
+          schema:
+            type: integer
+            format: int32
+            minimum: 100
+            maximum: 599
+        - name: userId
+          in: query
+          required: false
+          description: Texto no vacío ni compuesto solo por espacios.
+          schema:
+            type: string
+            minLength: 1
+        - name: correlationId
+          in: query
+          required: false
+          description: Texto no vacío ni compuesto solo por espacios.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Página de eventos y metadatos de paginación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogPageResponse'
+        '400':
+          description: INVALID_REQUEST; filtros ausentes, repetidos o inválidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: UNAUTHORIZED; JWT ausente o inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '403':
+          description: FORBIDDEN; JWT válido sin rol ADMINISTRADOR.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '503':
+          description: |
+            SERVICE_UNAVAILABLE si no se puede construir o registrar INICIADA antes de procesar
+            la solicitud; no se ejecutan autenticación ni consulta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '500':
+          description: Error inesperado no transformado por el manejador global.
+  /actuator/health:
+    get:
+      tags:
+        - Salud
+      summary: Consultar la salud del servicio
+      description: Endpoint de Spring Boot Actuator permitido sin autenticación.
+      responses:
+        '200':
+          description: Estado de salud agregado distinto de DOWN u OUT_OF_SERVICE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: |
+            Estado de health DOWN/OUT_OF_SERVICE, o fallo al registrar INICIADA antes de procesar
+            la solicitud; en este último caso el cuerpo es ApiErrorResponse.
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/HealthResponse'
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT RS256. Se validan firma, vencimiento sin tolerancia, subject no vacío y roles como lista
+        no vacía, sin duplicados y limitada a CLIENTE, EVENT_OWNER y ADMINISTRADOR.
+  schemas:
+    AuditLogPageResponse:
+      type: object
+      required:
+        - content
+        - page
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        content:
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/AuditStartedEvent'
+              - $ref: '#/components/schemas/AuditClosedEvent'
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int64
+    AuditStartedEvent:
+      type: object
+      required:
+        - correlationId
+        - eventType
+        - service
+        - occurredAt
+        - method
+        - path
+      properties:
+        correlationId:
+          type: string
+        eventType:
+          type: string
+          enum:
+            - INICIADA
+        service:
+          type: string
+          enum:
+            - identity
+            - audit
+            - events
+            - sales
+        occurredAt:
+          type: string
+          format: date-time
+          description: La consulta devuelve el offset -03:00.
+        method:
+          type: string
+        path:
+          type: string
+          description: Ruta sin query string ni parámetros de ruta matriciales.
+    AuditClosedEvent:
+      type: object
+      required:
+        - correlationId
+        - eventType
+        - service
+        - occurredAt
+        - parentCorrelationId
+        - authenticationResult
+        - httpStatus
+        - durationMs
+      properties:
+        correlationId:
+          type: string
+        eventType:
+          type: string
+          enum:
+            - CIERRE
+        service:
+          type: string
+          enum:
+            - identity
+            - audit
+            - events
+            - sales
+        occurredAt:
+          type: string
+          format: date-time
+          description: La consulta devuelve el offset -03:00.
+        parentCorrelationId:
+          type: string
+          nullable: true
+        userId:
+          type: string
+          description: Se incluye cuando existe usuario autenticado.
+        roles:
+          type: array
+          description: Se incluye cuando existe usuario autenticado.
+          items:
+            type: string
+        authenticationResult:
+          type: string
+          enum:
+            - AUTHENTICATED
+            - UNAUTHENTICATED
+            - NOT_REQUIRED
+        httpStatus:
+          type: integer
+          format: int32
+        durationMs:
+          type: integer
+          format: int64
+    ApiErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+        - correlationId
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        correlationId:
+          type: string
+          format: uuid
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
