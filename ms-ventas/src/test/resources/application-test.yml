@@ -1,0 +1,11 @@
+jwt:
+  public-key: |
+    -----BEGIN PUBLIC KEY-----
+    MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvyWPA2Xvok2uz2CKu6Pg
+    S4mMnQr7PU33WtDM/sjvhZI57y+t9EJAtwYbP2Aqg+MAJdcuMf1C855Rg5r4ZEAk
+    J7hv3MIdY75cAZSwW1t8hsHwYMcd7Jd6RXrfT0pgG6zYkIcvNbwCbrZM8HQMgwG7
+    ykfnbhOS1+QkI3mKaYmq82m5huMGwAicXzhF/q4K4CLNaHs/HMZCNkWsHIDGUlAo
+    6LFX74q+SKmGnLp96MOjEAljEwrxg03MMqBQuqQRh5iFkx/22nenHyboibpAiZl/
+    n5mVwDjQ2B30fJbPqod8qmf4IVUY1g/aP7baYdEc8WYOgVxniWk/F32raDCasYIC
+    kQIDAQAB
+    -----END PUBLIC KEY-----

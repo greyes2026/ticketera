@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: ms-identidad
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ticketera_identidad
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:ticketera}
+    password: ${RABBITMQ_PASSWORD:ticketera}
+    # Publicación directa de auditoría (respaldo de la outbox): confirmación del broker y
+    # devolución de mensajes sin ruta, según contratos-v2.md (Confirmación de publicaciones RabbitMQ).
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    connection-timeout: 2s
+
+# Replicación de la outbox de auditoría (tarea 4.2, lado emisor). Valores iniciales del MVP, no fijados por el
+# contrato. Una sola instancia por servicio. La topología (ticketera.audit, audit.events, ticketera.audit.ack y la
+# cola de ACK de este servicio) la declara AuditTopologyConfig al conectarse al broker.
+audit:
+  relay:
+    enabled: true
+    interval: 5s        # pausa entre el fin de un ciclo y el inicio del siguiente
+    retry-after: 60s    # espera desde el último intento antes de reenviar un evento sin ACK
+    batch-size: 50      # eventos por ciclo, del más antiguo al más reciente
+  ack:
+    queue: identity.audit.ack
+    listener:
+      enabled: true
+
+server:
+  port: 8081
+  servlet:
+    context-path: /
+
+jwt:
+  public-key: ${JWT_PUBLIC_KEY:}
+  # Clave privada RSA en PEM PKCS#8; se configura solo por entorno, nunca en el repositorio.
+  private-key: ${JWT_PRIVATE_KEY:}
+
+logging:
+  level:
+    root: INFO
+    com.ticketera: DEBUG

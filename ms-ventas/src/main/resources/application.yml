@@ -1,0 +1,69 @@
+spring:
+  application:
+    name: ms-ventas
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ticketera_ventas
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:ticketera}
+    password: ${RABBITMQ_PASSWORD:ticketera}
+    listener:
+      simple:
+        retry:
+          enabled: true
+          max-attempts: 3
+        acknowledge-mode: MANUAL
+    publisher-confirm-type: correlated
+    publisher-returns: true
+
+server:
+  port: 8083
+  servlet:
+    context-path: /
+
+jwt:
+  public-key: ${JWT_PUBLIC_KEY:}
+
+service:
+  token: ${SERVICE_TOKEN:}
+
+ms:
+  eventos:
+    url: ${MS_EVENTOS_URL:http://localhost:8082}
+
+ventas:
+  amqp:
+    exchange: ${SALES_PUBLICATION_EXCHANGE:ticketera.publication}
+    initialization-command-queue: ${SALES_INITIALIZATION_QUEUE:sales.inventory.initialize}
+    initialization-command-routing-key: ${SALES_INITIALIZATION_ROUTING_KEY:inventory.initialize}
+    initialization-result-routing-key: ${SALES_RESULT_ROUTING_KEY:inventory.initialization.result}
+    event-published-queue: ${SALES_EVENT_PUBLISHED_QUEUE:sales.event.published}
+    event-published-routing-key: ${SALES_EVENT_PUBLISHED_ROUTING_KEY:event.published}
+    activation-result-routing-key: ${SALES_ACTIVATION_RESULT_ROUTING_KEY:sales.activation.result}
+    dead-letter-exchange: ${SALES_DLX:dlx.mvp.events}
+    dead-letter-routing-key: ${SALES_DLX_ROUTING_KEY:events.dlq}
+  outbox:
+    scheduler:
+      fixed-delay: ${OUTBOX_SCHEDULER_DELAY_MS:5000}
+  payment:
+    simulator:
+      reject-event-id: ${PAYMENT_SIMULATOR_REJECT_EVENT_ID:}
+
+logging:
+  level:
+    root: INFO
+    com.ticketera: DEBUG

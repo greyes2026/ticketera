@@ -1,0 +1,547 @@
+openapi: 3.0.3
+info:
+  title: API de ms-ventas
+  version: 1.0.0
+  description: API HTTP implementada por el microservicio de ventas e inventario.
+servers:
+  - url: /
+tags:
+  - name: Disponibilidad
+  - name: Compras
+  - name: Interno
+  - name: Salud
+paths:
+  /api/v1/events/{eventId}/availability:
+    get:
+      tags:
+        - Disponibilidad
+      summary: Consultar disponibilidad de inventario
+      description: |
+        Endpoint público, sin JWT ni parámetros de consulta. Si aún no hay inventario operativo,
+        consulta a ms-eventos mediante HTTP GET, enviando X-Service-Token. Esa llamada usa 2 segundos
+        de timeout de conexión y lectura, sin reintentos. Solo acepta un 200 con exists=true y el
+        eventId coincidente, o un 404 con code EVENT_NOT_FOUND; otros resultados, respuestas
+        inesperadas y fallos de red se traducen a 503 SERVICE_UNAVAILABLE.
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: X-Correlation-ID
+          in: header
+          required: false
+          description: Se devuelve en errores; si se omite, el controlador genera un UUID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Inventario operativo de un evento que todavía no comenzó.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailabilityResponse'
+        '404':
+          description: EVENT_NOT_FOUND; ms-eventos confirmó que el evento no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: |
+            INVENTORY_NOT_INITIALIZED si el evento existe y aún no hay inventario operativo;
+            EVENT_ALREADY_STARTED si now es igual o posterior a startsAt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: |
+            SERVICE_UNAVAILABLE si no se puede verificar la existencia en ms-eventos, si la respuesta
+            remota es inesperada o si no se puede determinar startsAt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: INTERNAL_ERROR ante otra excepción inesperada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/purchases:
+    post:
+      tags:
+        - Compras
+      summary: Crear una compra
+      description: |
+        Requiere un JWT RS256 válido con rol CLIENTE. El cliente y los precios se obtienen del JWT y
+        del inventario operativo, respectivamente. Idempotency-Key se limita al ámbito del cliente.
+        Si no hay versión local de inventario, ms-ventas consulta a ms-eventos con X-Service-Token,
+        sin reenviar el JWT del cliente; la llamada tiene timeout de conexión y lectura de 2 segundos
+        y no se reintenta. Una respuesta 200 válida que confirma la existencia sin inventario local
+        produce SALE_NOT_OPEN; solo un 404 válido con EVENT_NOT_FOUND produce EVENT_NOT_FOUND;
+        otros estados, respuestas inválidas y fallos de conexión producen SERVICE_UNAVAILABLE.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Cualquier cadena no vacía; la misma clave se compara dentro del ámbito del cliente.
+          schema:
+            type: string
+            minLength: 1
+        - name: X-Correlation-ID
+          in: header
+          required: false
+          description: Se usa en las respuestas; si se omite, el controlador genera un UUID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseRequest'
+      responses:
+        '201':
+          description: Compra creada o resultado exitoso previo para la misma clave y contenido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseResponse'
+        '202':
+          description: |
+            Una solicitud simultánea con la misma clave continúa en procesamiento después de esperar
+            hasta 10 segundos. Incluye Retry-After: 5.
+          headers:
+            Retry-After:
+              description: Segundos hasta el próximo intento recomendado.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdempotencyProgressResponse'
+        '400':
+          description: |
+            INVALID_REQUEST para selección o Idempotency-Key inválida; el controlador devuelve
+            ErrorResponse {code: INVALID_REQUEST, message: "Solicitud inválida.", correlationId}.
+            JSON ilegible también produce 400, pero se maneja antes del controlador y su cuerpo no
+            está garantizado como ErrorResponse.
+        '401':
+          description: JWT ausente o inválido; responde la cadena de Spring Security.
+        '403':
+          description: JWT válido sin rol CLIENTE; responde el manejo predeterminado de Spring Security.
+        '404':
+          description: EVENT_NOT_FOUND; el servicio remoto confirmó que el evento no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: |
+            SALE_NOT_OPEN, CONFIGURATION_VERSION_MISMATCH, INVENTORY_UNAVAILABLE o
+            IDEMPOTENCY_KEY_REUSED. INVENTORY_UNAVAILABLE puede incluir los ítems en conflicto
+            en details; ante una condición de carrera, el servicio puede devolverlo sin details.
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/ErrorResponse'
+                  - $ref: '#/components/schemas/ErrorResponseWithDetails'
+        '422':
+          description: PAYMENT_REJECTED; el simulador rechaza el evento configurado para rechazo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: |
+            SERVICE_UNAVAILABLE si la inicialización de Ventas no está lista, falla la verificación
+            remota de existencia o desaparece la reserva de idempotencia mientras se espera. En este
+            último caso se incluye Retry-After: 5.
+          headers:
+            Retry-After:
+              description: Presente con valor 5 cuando desaparece la reserva durante la espera.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: El Content-Type no tiene un convertidor compatible con PurchaseRequest.
+        '500':
+          description: INTERNAL_ERROR u otra falla inesperada del procesamiento.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/internal/events/{eventId}/sales-close:
+    post:
+      tags:
+        - Interno
+      summary: Cerrar las ventas de una versión de inventario
+      description: |
+        Requiere simultáneamente un JWT RS256 válido con rol EVENT_OWNER o ADMINISTRADOR y un
+        X-Service-Token válido. Si service.token no está configurado, la validación del token de
+        servicio siempre falla. Cierra únicamente la versión operativa más reciente y devuelve éxito
+        si esa versión ya estaba cerrada. La búsqueda se realiza en el inventario local: una versión
+        inexistente o no operativa responde CONFIGURATION_VERSION_MISMATCH, no EVENT_NOT_FOUND.
+      security:
+        - BearerAuth: []
+          ServiceTokenAuth: []
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SalesCloseRequest'
+      responses:
+        '200':
+          description: Ventas cerradas o ya cerradas para la versión operativa.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesCloseResponse'
+        '400':
+          description: |
+            INVALID_REQUEST si configurationVersion falta o no es positivo; el controlador devuelve
+            ErrorResponse {code: INVALID_REQUEST, message: "Solicitud inválida.", correlationId: ""}.
+            Un JSON ilegible también produce 400 antes del controlador, pero su cuerpo no está
+            garantizado como ErrorResponse.
+        '401':
+          description: |
+            Para JWT ausente o inválido, HttpStatusEntryPoint establece únicamente el estado 401 y no
+            escribe un cuerpo. Para X-Service-Token ausente, inválido o no configurado, el controlador
+            devuelve ErrorResponse con correlationId vacío.
+        '403':
+          description: JWT válido sin rol EVENT_OWNER o ADMINISTRADOR; manejo predeterminado de seguridad.
+        '409':
+          description: |
+            EVENT_HAS_SALES si ya existen compras para la versión; CONFIGURATION_VERSION_MISMATCH
+            si no existe localmente o dejó de ser la versión operativa.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: El Content-Type no tiene un convertidor compatible con SalesCloseRequest.
+        '500':
+          description: INTERNAL_ERROR ante una excepción inesperada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /actuator/health:
+    get:
+      tags:
+        - Salud
+      summary: Consultar la salud del servicio
+      description: Endpoint de Spring Boot Actuator permitido sin autenticación.
+      responses:
+        '200':
+          description: Estado de salud agregado distinto de DOWN o OUT_OF_SERVICE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: El estado agregado de salud es DOWN u OUT_OF_SERVICE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT RS256. Se validan firma, vencimiento, subject no vacío y roles como lista no vacía,
+        sin duplicados y limitada a CLIENTE, EVENT_OWNER y ADMINISTRADOR.
+    ServiceTokenAuth:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+      description: Token compartido comparado en tiempo constante con la configuración service.token.
+  schemas:
+    AvailabilityResponse:
+      type: object
+      required:
+        - eventId
+        - configurationVersion
+        - seats
+        - zones
+      properties:
+        eventId:
+          type: string
+        configurationVersion:
+          type: integer
+          format: int32
+        seats:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailableSeat'
+        zones:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailableZone'
+    AvailableSeat:
+      type: object
+      required:
+        - zoneId
+        - seatNumber
+        - price
+      properties:
+        zoneId:
+          type: string
+        seatNumber:
+          type: integer
+          format: int32
+        price:
+          type: number
+          description: BigDecimal serializado como número JSON.
+    AvailableZone:
+      type: object
+      required:
+        - zoneId
+        - availableQuantity
+        - price
+      properties:
+        zoneId:
+          type: string
+        availableQuantity:
+          type: integer
+          format: int32
+        price:
+          type: number
+          description: BigDecimal serializado como número JSON.
+    PurchaseRequest:
+      type: object
+      required:
+        - eventId
+        - configurationVersion
+      properties:
+        eventId:
+          type: string
+          minLength: 1
+        configurationVersion:
+          type: integer
+          format: int32
+          minimum: 1
+        seats:
+          type: array
+          nullable: true
+          description: Puede omitirse o ser null si zones contiene al menos un ítem.
+          items:
+            $ref: '#/components/schemas/SeatRequest'
+        zones:
+          type: array
+          nullable: true
+          description: Puede omitirse o ser null si seats contiene al menos un ítem.
+          items:
+            $ref: '#/components/schemas/ZoneQuantityRequest'
+      description: |
+        Al menos uno de seats o zones debe contener ítems. No se permiten duplicados dentro de seats
+        por la combinación zoneId/seatNumber ni dentro de zones por zoneId.
+    SeatRequest:
+      type: object
+      required:
+        - zoneId
+        - seatNumber
+      properties:
+        zoneId:
+          type: string
+          minLength: 1
+        seatNumber:
+          type: integer
+          format: int32
+          minimum: 1
+    ZoneQuantityRequest:
+      type: object
+      required:
+        - zoneId
+        - quantity
+      properties:
+        zoneId:
+          type: string
+          minLength: 1
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+    PurchaseResponse:
+      type: object
+      required:
+        - purchaseId
+        - purchasedAt
+        - totalPaid
+        - tickets
+      properties:
+        purchaseId:
+          type: string
+        purchasedAt:
+          type: string
+          format: date-time
+        totalPaid:
+          type: string
+          description: Importe decimal representado como cadena.
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketResponse'
+    TicketResponse:
+      type: object
+      required:
+        - ticketId
+        - eventName
+        - eventDateTime
+        - location
+        - zoneId
+        - seatNumber
+        - pricePaid
+      properties:
+        ticketId:
+          type: string
+        eventName:
+          type: string
+        eventDateTime:
+          type: string
+          format: date-time
+        location:
+          type: string
+        zoneId:
+          type: string
+        seatNumber:
+          type: integer
+          format: int32
+          nullable: true
+          description: Null para tickets de zona sin numerar.
+        pricePaid:
+          type: string
+    InventoryUnavailableDetails:
+      type: object
+      required:
+        - seats
+        - zones
+      properties:
+        seats:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeatConflict'
+        zones:
+          type: array
+          items:
+            $ref: '#/components/schemas/ZoneConflict'
+    SeatConflict:
+      type: object
+      required:
+        - zoneId
+        - seatNumber
+      properties:
+        zoneId:
+          type: string
+        seatNumber:
+          type: integer
+          format: int32
+    ZoneConflict:
+      type: object
+      required:
+        - zoneId
+        - requestedQuantity
+        - availableQuantity
+      properties:
+        zoneId:
+          type: string
+        requestedQuantity:
+          type: integer
+          format: int32
+        availableQuantity:
+          type: integer
+          format: int32
+    ErrorResponseWithDetails:
+      type: object
+      required:
+        - code
+        - message
+        - correlationId
+        - details
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        correlationId:
+          type: string
+        details:
+          $ref: '#/components/schemas/InventoryUnavailableDetails'
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+        - correlationId
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        correlationId:
+          type: string
+    IdempotencyProgressResponse:
+      type: object
+      required:
+        - code
+        - message
+        - correlationId
+      properties:
+        code:
+          type: string
+          enum:
+            - IDEMPOTENCY_REQUEST_IN_PROGRESS
+        message:
+          type: string
+        correlationId:
+          type: string
+    SalesCloseRequest:
+      type: object
+      required:
+        - configurationVersion
+      properties:
+        configurationVersion:
+          type: integer
+          format: int32
+          minimum: 1
+    SalesCloseResponse:
+      type: object
+      required:
+        - eventId
+        - configurationVersion
+        - status
+      properties:
+        eventId:
+          type: string
+        configurationVersion:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+            - CLOSED
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string

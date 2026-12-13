@@ -1,0 +1,383 @@
+openapi: 3.0.3
+info:
+  title: API de ms-identidad
+  version: 1.0.0
+  description: API HTTP implementada por el microservicio de identidad.
+servers:
+  - url: /
+tags:
+  - name: Autenticación
+  - name: Usuarios
+  - name: Salud
+paths:
+  /api/v1/auth/register:
+    post:
+      tags:
+        - Autenticación
+      summary: Registrar una cuenta de Cliente
+      description: |
+        Endpoint público. Normaliza el correo (trim y minúsculas) antes de validarlo y guardarlo.
+        La contraseña se almacena como hash y la cuenta recibe únicamente el rol CLIENTE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Cuenta creada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          description: |
+            INVALID_REQUEST: datos ausentes o inválidos, cuerpo JSON ilegible o Content-Type no soportado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '409':
+          description: EMAIL_ALREADY_REGISTERED; el correo normalizado ya existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '503':
+          $ref: '#/components/responses/AuditUnavailable'
+        '500':
+          description: Error inesperado no transformado por el manejador global.
+  /api/v1/auth/login:
+    post:
+      tags:
+        - Autenticación
+      summary: Iniciar sesión
+      description: |
+        Endpoint público. Emite un JWT firmado con RS256 con los roles actuales y vigencia de 30 minutos.
+        Login no exige la longitud mínima de contraseña del registro.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Credenciales válidas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: |
+            INVALID_REQUEST: datos ausentes o inválidos, cuerpo JSON ilegible o Content-Type no soportado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          description: INVALID_CREDENTIALS; correo inexistente o contraseña incorrecta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '503':
+          $ref: '#/components/responses/AuditUnavailable'
+        '500':
+          description: Error inesperado no transformado por el manejador global.
+  /api/v1/users:
+    get:
+      tags:
+        - Usuarios
+      summary: Buscar un Cliente por correo exacto
+      description: |
+        Requiere un JWT RS256 válido con rol ADMINISTRADOR. La búsqueda es exacta sobre el correo
+        normalizado y solo encuentra cuentas con rol CLIENTE. No devuelve contraseña ni hash.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: email
+          in: query
+          required: true
+          description: Correo a normalizar y buscar exactamente; la ausencia o formato inválido da 400.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Cliente encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummaryResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: USER_NOT_FOUND; no existe un Cliente con ese correo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '503':
+          $ref: '#/components/responses/AuditUnavailable'
+        '500':
+          description: Error inesperado no transformado por el manejador global.
+  /api/v1/users/{userId}/roles/{role}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        description: UUID canónico del usuario destinatario.
+        schema:
+          type: string
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      - name: role
+        in: path
+        required: true
+        description: Solo el valor exacto EVENT_OWNER está implementado.
+        schema:
+          type: string
+          enum:
+            - EVENT_OWNER
+    put:
+      tags:
+        - Usuarios
+      summary: Asignar el rol EVENT_OWNER
+      description: |
+        Requiere un JWT RS256 válido con rol ADMINISTRADOR. La operación es idempotente y solo aplica
+        a cuentas que conservan el rol CLIENTE. No requiere cuerpo.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Roles resultantes del usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRolesResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: |
+            USER_NOT_FOUND si el usuario no existe o no es Cliente; NOT_FOUND para cualquier role
+            distinto de EVENT_OWNER.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '503':
+          $ref: '#/components/responses/AuditUnavailable'
+        '500':
+          description: Error inesperado no transformado por el manejador global.
+    delete:
+      tags:
+        - Usuarios
+      summary: Revocar el rol EVENT_OWNER
+      description: |
+        Requiere un JWT RS256 válido con rol ADMINISTRADOR. La operación es idempotente y solo aplica
+        a cuentas que conservan el rol CLIENTE. No requiere cuerpo.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Roles resultantes del usuario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRolesResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: |
+            USER_NOT_FOUND si el usuario no existe o no es Cliente; NOT_FOUND para cualquier role
+            distinto de EVENT_OWNER.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '503':
+          $ref: '#/components/responses/AuditUnavailable'
+        '500':
+          description: Error inesperado no transformado por el manejador global.
+  /actuator/health:
+    get:
+      tags:
+        - Salud
+      summary: Consultar la salud del servicio
+      description: Endpoint de Spring Boot Actuator permitido sin autenticación.
+      responses:
+        '200':
+          description: El estado agregado del servicio no está DOWN ni OUT_OF_SERVICE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: |
+            El estado agregado del health endpoint es DOWN/OUT_OF_SERVICE, o no se pudo registrar
+            el evento INICIADA de auditoría antes de ejecutar la solicitud.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/HealthResponse'
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT firmado con RS256. Se validan firma, exp, subject no vacío y roles como lista no vacía,
+        única y compuesta por CLIENTE, EVENT_OWNER o ADMINISTRADOR. En /api/v1/users se exige
+        ADMINISTRADOR.
+  responses:
+    InvalidRequest:
+      description: INVALID_REQUEST; solicitud o parámetro inválido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    Unauthorized:
+      description: UNAUTHORIZED; JWT ausente o inválido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    Forbidden:
+      description: FORBIDDEN; usuario autenticado sin rol ADMINISTRADOR.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    AuditUnavailable:
+      description: |
+        SERVICE_UNAVAILABLE; no se pudo persistir ni publicar con confirmación el evento INICIADA
+        de auditoría. La solicitud no continúa a autenticación ni lógica de negocio.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+  schemas:
+    RegisterRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          description: Correo electrónico. El servicio aplica trim y minúsculas antes de validar y almacenar el valor.
+        password:
+          type: string
+          description: |
+            Al menos 8 puntos de código y como máximo 72 bytes UTF-8. Se usa sin trim ni normalización.
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          description: Correo sujeto a las reglas de normalización y sintaxis del registro.
+        password:
+          type: string
+          minLength: 1
+          description: Como máximo 72 bytes UTF-8; no se aplica el mínimo de 8 puntos de código.
+    RegisterResponse:
+      type: object
+      required:
+        - userId
+        - email
+        - roles
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+    LoginResponse:
+      type: object
+      required:
+        - accessToken
+        - tokenType
+        - expiresIn
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          enum:
+            - Bearer
+        expiresIn:
+          type: integer
+          format: int64
+          description: Vigencia del token en segundos.
+    UserSummaryResponse:
+      type: object
+      required:
+        - userId
+        - email
+        - roles
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+    UserRolesResponse:
+      type: object
+      required:
+        - userId
+        - roles
+      properties:
+        userId:
+          type: string
+          format: uuid
+        roles:
+          type: array
+          items:
+            type: string
+    ApiErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+        - correlationId
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        correlationId:
+          type: string
+          format: uuid
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string

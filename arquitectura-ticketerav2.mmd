@@ -1,0 +1,52 @@
+flowchart LR
+    subgraph Clientes["Entradas"]
+        Web["Web / API"]
+        Admin["Admin"]
+    end
+
+    subgraph Servicios["Microservicios (Java / Spring Boot)"]
+        Identidad["<b>ms-identidad</b><br/>Auth & JWT RS256"]
+        Eventos["<b>ms-eventos</b><br/>Eventos & Publicación"]
+        Ventas["<b>ms-ventas</b><br/>Inventario, Compras & Outbox"]
+        Bitacora["<b>ms-bitacora</b><br/>Auditoría"]
+    end
+
+    subgraph Broker["Mensajería Asíncrona"]
+        Rabbit[("RabbitMQ<br/>ticketera.publication")]
+    end
+
+    subgraph Bases["Persistencia (PostgreSQL)"]
+        DB_Identidad[("PG: identidad")]
+        DB_Eventos[("PG: eventos")]
+        DB_Ventas[("PG: ventas")]
+        DB_Bitacora[("PG: bitacora")]
+    end
+
+    Web -->|"auth / login"| Identidad
+    Admin -->|"buscar usuarios"| Identidad
+    Web -->|"eventos / publicar"| Eventos
+    Web -->|"disponibilidad / compras"| Ventas
+
+    Identidad --> DB_Identidad
+    Eventos --> DB_Eventos
+    Ventas --> DB_Ventas
+    Bitacora --> DB_Bitacora
+
+    Eventos -.->|"Outbox: inventory.initialize<br/>& event.published"| Rabbit
+    Rabbit -.->|"consumir en ventas"| Ventas
+    Ventas -.->|"Outbox: resultado inventario"| Rabbit
+    Rabbit -.->|"consumir resultado"| Eventos
+
+    Identidad -.->|"auditoría"| Bitacora
+    Eventos -.->|"auditoría"| Bitacora
+    Ventas -.->|"auditoría"| Bitacora
+
+    classDef service fill:#4A90E2,stroke:#2E5C8A,color:#fff,font-weight:bold
+    classDef database fill:#50C878,stroke:#2D7A4A,color:#fff,font-weight:bold
+    classDef external fill:#FFB84D,stroke:#CC8F39,color:#000,font-weight:bold
+    classDef infrastructure fill:#9B59B6,stroke:#6C3A6F,color:#fff,font-weight:bold
+
+    class Identidad,Eventos,Ventas,Bitacora service
+    class DB_Identidad,DB_Eventos,DB_Ventas,DB_Bitacora database
+    class Web,Admin external
+    class Rabbit infrastructure

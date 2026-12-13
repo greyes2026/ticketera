@@ -1,0 +1,72 @@
+spring:
+  application:
+    name: ms-eventos
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ticketera_eventos
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    hikari:
+      maximum-pool-size: 10
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:ticketera}
+    password: ${RABBITMQ_PASSWORD:ticketera}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+        acknowledge-mode: MANUAL
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+
+server:
+  port: 8082
+  servlet:
+    context-path: /
+
+jwt:
+  public-key: ${JWT_PUBLIC_KEY:}
+
+service:
+  token: ${SERVICE_TOKEN:}
+
+sales:
+  base-url: ${SALES_BASE_URL:http://localhost:8083}
+
+events:
+  publication:
+    timeout: ${EVENT_PUBLICATION_TIMEOUT:30s}
+  sales-close:
+    timeout: ${EVENTS_SALES_CLOSE_TIMEOUT:5s}
+  outbox:
+    poll-interval: ${EVENT_OUTBOX_POLL_INTERVAL:1000}
+  amqp:
+    exchange: ${EVENTS_PUBLICATION_EXCHANGE:ticketera.publication}
+    dead-letter-exchange: ${EVENTS_DEAD_LETTER_EXCHANGE:dlx.mvp.events}
+    dead-letter-queue: ${EVENTS_DEAD_LETTER_QUEUE:dlq.mvp.events}
+    dead-letter-routing-key: ${EVENTS_DEAD_LETTER_ROUTING_KEY:events.dlq}
+    initialization-routing-key: ${EVENTS_INITIALIZATION_ROUTING_KEY:inventory.initialize}
+    event-published-routing-key: ${EVENT_PUBLISHED_ROUTING_KEY:event.published}
+    initialization-result-queue: ${EVENT_INITIALIZATION_RESULT_QUEUE:events.inventory.initialization.result}
+    initialization-result-routing-key: ${EVENT_INITIALIZATION_RESULT_ROUTING_KEY:inventory.initialization.result}
+    activation-result-queue: ${EVENT_ACTIVATION_RESULT_QUEUE:events.sales.activation.result}
+    activation-result-routing-key: ${EVENT_ACTIVATION_RESULT_ROUTING_KEY:sales.activation.result}
+
+logging:
+  level:
+    root: INFO
+    com.ticketera: DEBUG

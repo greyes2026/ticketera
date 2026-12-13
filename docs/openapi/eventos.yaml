@@ -1,0 +1,714 @@
+openapi: 3.0.3
+info:
+  title: API de ms-eventos
+  version: 1.0.0
+  description: API HTTP implementada por el microservicio de eventos.
+servers:
+  - url: /
+tags:
+  - name: Eventos
+  - name: Publicaciones
+  - name: Interno
+  - name: Salud
+paths:
+  /api/v1/events:
+    post:
+      tags:
+        - Eventos
+      summary: Crear un evento en borrador
+      description: Requiere el rol EVENT_OWNER. El usuario propietario se obtiene del JWT.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEventRequest'
+      responses:
+        '201':
+          description: Evento creado en estado BORRADOR.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '415':
+          description: El Content-Type no es application/json.
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags:
+        - Eventos
+      summary: Listar eventos visibles
+      description: |
+        La autenticación es opcional; una credencial ausente o inválida se trata como una consulta anónima.
+        Los eventos se ordenan por fecha de inicio ascendente. page y size deben ser enteros positivos;
+        page comienza en 1.
+      security:
+        - BearerAuth: []
+        - {}
+      parameters:
+        - name: page
+          in: query
+          required: true
+          description: Número de página, comenzando en 1. No tiene valor predeterminado.
+          schema:
+            type: integer
+            minimum: 1
+        - name: size
+          in: query
+          required: true
+          description: Cantidad de resultados por página. No tiene valor predeterminado.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Página de eventos visibles para el solicitante.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags:
+        - Eventos
+      summary: Consultar el detalle de un evento
+      description: |
+        La autenticación es opcional; una credencial ausente o inválida se trata como una consulta anónima.
+        Los eventos publicados cuyo inicio aún no llegó son visibles públicamente. El propietario y un
+        Administrador pueden consultar otros eventos; solo el propietario o un Administrador reciben
+        configurationVersion y zones con datos. Los campos no aplicables se serializan como null.
+      security:
+        - BearerAuth: []
+        - {}
+      responses:
+        '200':
+          description: Detalle del evento.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '404':
+          $ref: '#/components/responses/EventNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags:
+        - Eventos
+      summary: Reemplazar los datos y la oferta de un evento
+      description: |
+        Requiere un JWT válido. Solo actualiza eventos en BORRADOR cuyo ownerId coincide con el subject
+        del token; un Administrador no omite esta comprobación de propiedad.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEventRequest'
+      responses:
+        '200':
+          description: Evento actualizado. Los demás campos del DTO se serializan como null.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/EventNotFound'
+        '409':
+          description: El evento no está en BORRADOR.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: El Content-Type no es application/json.
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/events/{eventId}/description:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    patch:
+      tags:
+        - Eventos
+      summary: Actualizar la descripción de un evento
+      description: Requiere el rol EVENT_OWNER o ADMINISTRADOR y que el usuario sea propietario, salvo Administrador.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        description: |
+          El mapping no restringe el Content-Type. El cuerpo debe contener JSON válido con
+          description textual no vacía.
+        content:
+          '*/*':
+            schema:
+              $ref: '#/components/schemas/UpdateDescriptionRequest'
+      responses:
+        '200':
+          description: Identificador y estado actual del evento.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventIdStatusResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/EventNotFound'
+        '409':
+          description: El estado actual no permite cambiar la descripción.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/events/{eventId}/publications:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags:
+        - Publicaciones
+      summary: Iniciar o consultar la publicación existente
+      description: Requiere un JWT válido y acceso como propietario o Administrador. No recibe cuerpo.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: La publicación ya está en estado PUBLICADO.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicationAcceptedResponse'
+        '202':
+          description: La publicación quedó o continúa pendiente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicationAcceptedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/EventNotFound'
+        '409':
+          description: El estado actual no permite iniciar la publicación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Error interno no controlado por el endpoint; el cuerpo de respuesta no está garantizado
+  /api/v1/events/{eventId}/publication-retries:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags:
+        - Publicaciones
+      summary: Reintentar una publicación fallida
+      description: Requiere un JWT válido y acceso como propietario o Administrador. No recibe cuerpo.
+      security:
+        - BearerAuth: []
+      responses:
+        '202':
+          description: Reintento creado o reintento pendiente existente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicationAcceptedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/EventNotFound'
+        '409':
+          description: La publicación no está en una condición que admita reintento.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Error interno no controlado por el endpoint; el cuerpo de respuesta no está garantizado
+  /api/v1/events/{eventId}/publication-status:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags:
+        - Publicaciones
+      summary: Consultar el estado de publicación
+      description: Requiere un JWT válido y acceso como propietario o Administrador.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Estado de publicación y motivo/mensaje disponibles para el evento.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicationStatusResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/EventNotFound'
+        '500':
+          description: Error inesperado no transformado por el controlador.
+  /api/v1/events/{eventId}/unpublication:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags:
+        - Publicaciones
+      summary: Despublicar un evento y devolverlo a borrador
+      description: |
+        Requiere un JWT válido y acceso como propietario o Administrador. No recibe cuerpo.
+        Para un evento PUBLICADO, ms-eventos solicita el cierre de ventas al microservicio de ventas
+        antes de persistir la transición, reenviando el Authorization recibido y el header
+        X-Service-Token configurado. El timeout configurable de conexión y lectura es de 5 segundos
+        por defecto. Un evento BORRADOR responde sin cambios.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: El evento quedó o ya estaba en BORRADOR.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnpublicationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: |
+            Evento inexistente/no accesible, o Ventas informa que el evento no existe en su sistema.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: |
+            Estado incompatible, ventas existentes (respuesta 409 de Ventas con EXISTING_SALES),
+            o conflicto de configuración/estado informado por Ventas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: |
+            El cierre de ventas no pudo confirmarse, incluida una respuesta inesperada, error de red
+            o timeout; respuestas HTTP de Ventas distintas de 404 y los conflictos reconocidos también
+            se convierten en SALES_CLOSE_UNCONFIRMED. El evento no se devuelve a BORRADOR.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/internal/events/{eventId}/existence:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags:
+        - Interno
+      summary: Verificar la existencia de un evento
+      description: |
+        Endpoint interno que verifica únicamente la existencia, sin considerar estado, visibilidad,
+        publicación ni inventario. Requiere el token de servicio configurado; no requiere JWT.
+      security:
+        - ServiceTokenAuth: []
+      responses:
+        '200':
+          description: El evento existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventExistenceResponse'
+        '401':
+          description: Token de servicio ausente/inválido o no configurado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/EventNotFound'
+        '500':
+          description: Error inesperado al consultar el repositorio.
+  /actuator/health:
+    get:
+      tags:
+        - Salud
+      summary: Consultar la salud del servicio
+      description: Endpoint de Spring Boot Actuator permitido sin autenticación.
+      security: []
+      responses:
+        '200':
+          description: Estado de salud agregado distinto de DOWN o OUT_OF_SERVICE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: El estado agregado de salud es DOWN u OUT_OF_SERVICE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT firmado con RS256. El subject debe ser no vacío y roles una lista no vacía de CLIENTE,
+        EVENT_OWNER o ADMINISTRADOR. La autorización por rol/propiedad depende de cada operación.
+    ServiceTokenAuth:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+      description: Token compartido de servicio, comparado con la configuración service.token.
+  parameters:
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    InvalidRequest:
+      description: Solicitud ausente, inválida o parámetros de paginación inválidos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Credenciales JWT inválidas o ausentes.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: El usuario autenticado no tiene el rol requerido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    EventNotFound:
+      description: Evento inexistente o no accesible.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: Error interno capturado por el controlador.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    CreateEventRequest:
+      type: object
+      required:
+        - name
+        - description
+        - type
+        - categoryId
+        - participants
+        - startsAt
+        - location
+        - zones
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        type:
+          type: string
+          minLength: 1
+        categoryId:
+          type: string
+          enum:
+            - MUSICA
+            - DEPORTES
+            - TEATRO
+            - CONFERENCIAS
+            - OTROS
+        participants:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        startsAt:
+          type: string
+          format: date-time
+          description: Debe incluir el desplazamiento UTC exacto -03:00.
+        location:
+          type: string
+          minLength: 1
+        zones:
+          type: array
+          description: Puede estar vacío. Los campos dependen del tipo de zona.
+          items:
+            $ref: '#/components/schemas/ZoneRequest'
+    ZoneRequest:
+      type: object
+      required:
+        - zoneId
+        - priceARS
+        - type
+      properties:
+        zoneId:
+          type: string
+          minLength: 1
+        priceARS:
+          type: string
+          description: Decimal positivo que, normalizado a dos decimales, sigue siendo positivo.
+        type:
+          type: string
+          enum:
+            - NUMBERED
+            - UNNUMBERED
+        seatNumbers:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          description: Requerido y no vacío para NUMBERED; no debe tener valores para UNNUMBERED.
+        capacity:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Requerido para UNNUMBERED; no debe ser distinto de null para NUMBERED.
+    UpdateDescriptionRequest:
+      type: object
+      required:
+        - description
+      properties:
+        description:
+          type: string
+          minLength: 1
+          description: Debe contener texto no vacío ni compuesto únicamente por espacios.
+    EventResponse:
+      type: object
+      required:
+        - eventId
+        - name
+        - description
+        - type
+        - categoryId
+        - participants
+        - startsAt
+        - location
+        - status
+        - configurationVersion
+        - zones
+      properties:
+        eventId:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        type:
+          type: string
+          nullable: true
+        categoryId:
+          type: string
+          nullable: true
+        participants:
+          type: array
+          nullable: true
+          items:
+            type: string
+        startsAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Fecha/hora ISO 8601 con offset.
+        location:
+          type: string
+          nullable: true
+        status:
+          type: string
+          nullable: true
+        configurationVersion:
+          type: integer
+          format: int32
+          nullable: true
+        zones:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ZoneResponse'
+    ZoneResponse:
+      type: object
+      required:
+        - zoneId
+        - priceARS
+        - type
+        - seatNumbers
+        - capacity
+      properties:
+        zoneId:
+          type: string
+          nullable: true
+        priceARS:
+          type: string
+          nullable: true
+        type:
+          type: string
+          nullable: true
+        seatNumbers:
+          type: array
+          nullable: true
+          items:
+            type: integer
+        capacity:
+          type: integer
+          format: int32
+          nullable: true
+    PaginatedEventResponse:
+      type: object
+      required:
+        - content
+        - page
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventResponse'
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    EventIdStatusResponse:
+      type: object
+      required:
+        - eventId
+        - status
+      properties:
+        eventId:
+          type: string
+        status:
+          type: string
+    PublicationAcceptedResponse:
+      type: object
+      required:
+        - eventId
+        - configurationVersion
+        - status
+      properties:
+        eventId:
+          type: string
+        configurationVersion:
+          type: integer
+          format: int32
+        attemptId:
+          type: string
+          nullable: true
+          description: Se omite si es null; el DTO usa este nombre incluso para reintentos de activación.
+        status:
+          type: string
+    PublicationStatusResponse:
+      type: object
+      required:
+        - eventId
+        - configurationVersion
+        - status
+        - reason
+        - message
+      properties:
+        eventId:
+          type: string
+        configurationVersion:
+          type: integer
+          format: int32
+          nullable: true
+        status:
+          type: string
+        reason:
+          type: string
+          nullable: true
+        message:
+          type: string
+          nullable: true
+    UnpublicationResponse:
+      type: object
+      required:
+        - eventId
+        - status
+      properties:
+        eventId:
+          type: string
+        configurationVersion:
+          type: integer
+          format: int32
+          description: Solo se incluye en la respuesta después de despublicar un evento PUBLICADO.
+        status:
+          type: string
+    EventExistenceResponse:
+      type: object
+      required:
+        - eventId
+        - exists
+      properties:
+        eventId:
+          type: string
+        exists:
+          type: boolean
+          enum:
+            - true
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+        - correlationId
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        correlationId:
+          type: string
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
