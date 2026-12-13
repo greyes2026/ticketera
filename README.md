@@ -1,5 +1,14 @@
 # Ticketera Virtual — Etapa I
 
+## Integrantes
+
+| Nombre | Email |
+|--------|-------|
+| Gustavo Reyes | gustavo.reyes@protonmail.com |
+| Cristian Gunther | cristianwalter@gmail.com |
+
+## Descripción
+
 Backend de una ticketera para gestionar usuarios, eventos, inventario, compras y auditoría.
 Este README resume el estado implementado y sirve como índice de entrada a sus recursos.
 
