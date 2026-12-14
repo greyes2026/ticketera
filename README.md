@@ -27,7 +27,8 @@ servicios y PostgreSQL mantiene datos separados por dominio.
 | Docker Compose | Levanta PostgreSQL y RabbitMQ para desarrollo local. |
 | Maven | Cada microservicio tiene su propio `pom.xml`; no hay POM raíz ni Maven Wrapper. |
 
-No hay una dependencia o servicio Redis en las configuraciones ni en los flujos actuales.
+`ms-eventos` tiene configurada la conexión a Redis 7, pero el catálogo todavía no usa caché.
+Redis es opcional y no forma parte del Compose raíz; ver [Redis local](#redis-local-opcional).
 Los mockups son HTML estático; no constituyen un frontend conectado.
 
 ## Arquitectura y estructura
@@ -146,6 +147,40 @@ microservicio. Hibernate valida el esquema al iniciar; no crea ni actualiza tabl
 Compose levanta únicamente PostgreSQL y RabbitMQ; los microservicios se ejecutan como procesos Java locales. La configuración de aplicación apunta a `localhost` por defecto.
 
 El repositorio incluye el archivo `.env` con las variables necesarias para PostgreSQL, RabbitMQ, JWT, autenticación entre servicios y aprovisionamiento del administrador inicial. No es necesario crear ni copiar otro archivo de configuración.
+
+### Redis local (opcional)
+
+Redis 7 se ejecuta como un contenedor independiente, fuera del Compose raíz:
+
+```bash
+docker run -d --name ticketera-redis -p 127.0.0.1:6379:6379 redis:7
+```
+
+El puerto se publica solo en `127.0.0.1` porque el contenedor no tiene contraseña. Para comprobar que responde (`PONG`) y para eliminarlo:
+
+```bash
+docker exec ticketera-redis redis-cli ping
+docker rm -f ticketera-redis
+```
+
+`ms-eventos` admite estas variables de entorno, todas opcionales:
+
+| Variable | Valor inicial | Uso |
+|---|---|---|
+| `SPRING_DATA_REDIS_HOST` | `127.0.0.1` | Host de Redis. |
+| `SPRING_DATA_REDIS_PORT` | `6379` | Puerto de Redis. |
+| `SPRING_DATA_REDIS_CONNECT_TIMEOUT` | `1s` | Espera máxima para conectarse. |
+| `SPRING_DATA_REDIS_TIMEOUT` | `1s` | Espera máxima de respuesta. |
+
+`ms-eventos` inicia y responde `UP` en `/actuator/health` aunque Redis esté apagado; ese endpoint no informa el estado de Redis.
+
+La prueba de conexión se omite por defecto. Para ejecutarla, usá un Redis descartable en el puerto 6380:
+
+```bash
+docker run -d --rm --name ticketera-redis-it -p 127.0.0.1:6380:6379 redis:7
+EVENTOS_REDIS_IT_ENABLED=true mvn -f ms-eventos/pom.xml test -Dtest=RedisConnectionTest
+docker stop ticketera-redis-it
+```
 
 ### Levantar infraestructura y servicios
 
