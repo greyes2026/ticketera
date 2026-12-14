@@ -21,10 +21,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -123,6 +125,31 @@ class EventDescriptionServiceTest {
         assertEquals(List.of("Artista"), response.getParticipants());
         assertNull(response.getZones());
         verifyNoInteractions(eventZoneRepository);
+    }
+
+    @Test
+    void anonymousListingMapsFieldsRequiredByRecommendationsAndUsesOneBasedPaging() {
+        when(eventRepository.findPublicPublishedEvents(any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(event("PUBLICADO"))));
+        when(eventParticipantRepository.findById_EventId("evt-1"))
+                .thenReturn(List.of(new EventParticipant("evt-1", new Participant("Artista"))));
+
+        EventResponse response = service.listEvents(1, 10, null, null).getContent().get(0);
+
+        assertEquals("evt-1", response.getEventId());
+        assertEquals("Evento", response.getName());
+        assertEquals("Descripción", response.getDescription());
+        assertEquals("CONCIERTO", response.getType());
+        assertEquals("MUSICA", response.getCategoryId());
+        assertEquals(List.of("Artista"), response.getParticipants());
+        assertEquals(OffsetDateTime.parse("2026-12-15T21:00:00-03:00"), OffsetDateTime.parse(response.getStartsAt()));
+        assertEquals("Córdoba", response.getLocation());
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(eventRepository).findPublicPublishedEvents(any(), pageable.capture());
+        assertEquals(0, pageable.getValue().getPageNumber());
+        assertEquals(10, pageable.getValue().getPageSize());
+        assertEquals(Sort.by("startsAt").ascending(), pageable.getValue().getSort());
     }
 
     @Test
