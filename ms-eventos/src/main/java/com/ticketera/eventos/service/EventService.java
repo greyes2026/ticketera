@@ -242,6 +242,7 @@ public class EventService {
                     EventResponse resp = new EventResponse();
                     resp.setEventId(event.getEventId());
                     resp.setName(event.getName());
+                    resp.setDescription(event.getDescription());
                     resp.setType(event.getType());
                     resp.setCategoryId(event.getCategoryId());
                     resp.setStatus(event.getStatus());
