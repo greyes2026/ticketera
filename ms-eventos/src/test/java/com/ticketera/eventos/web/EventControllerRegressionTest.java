@@ -5,6 +5,7 @@ import com.ticketera.eventos.config.EventApiSecurityConfiguration;
 import com.ticketera.eventos.dto.EventResponse;
 import com.ticketera.eventos.exception.EventNotFoundException;
 import com.ticketera.eventos.exception.EventStateConflictException;
+import com.ticketera.eventos.exception.InvalidRequestException;
 import com.ticketera.eventos.service.EventService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,6 +13,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -21,6 +24,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -63,6 +67,46 @@ class EventControllerRegressionTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.eventId").value("evt-1"))
                 .andExpect(jsonPath("$.status").value("BORRADOR"));
+    }
+
+    @Test
+    void anonymousListingExposesFieldsRequiredByRecommendations() throws Exception {
+        EventResponse event = new EventResponse("evt-1", "PUBLICADO");
+        event.setName("Evento");
+        event.setDescription("Descripción");
+        event.setType("CONCIERTO");
+        event.setCategoryId("MUSICA");
+        event.setParticipants(List.of("Artista"));
+        event.setStartsAt("2027-01-15T20:30-03:00");
+        event.setLocation("Salta");
+        when(eventService.listEvents(2, 1, null, null))
+                .thenReturn(new PageImpl<>(List.of(event), PageRequest.of(1, 1), 3));
+
+        mockMvc.perform(get("/api/v1/events").param("page", "2").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].eventId").value("evt-1"))
+                .andExpect(jsonPath("$.content[0].name").value("Evento"))
+                .andExpect(jsonPath("$.content[0].description").value("Descripción"))
+                .andExpect(jsonPath("$.content[0].type").value("CONCIERTO"))
+                .andExpect(jsonPath("$.content[0].categoryId").value("MUSICA"))
+                .andExpect(jsonPath("$.content[0].participants[0]").value("Artista"))
+                .andExpect(jsonPath("$.content[0].startsAt").value("2027-01-15T20:30-03:00"))
+                .andExpect(jsonPath("$.content[0].location").value("Salta"))
+                .andExpect(jsonPath("$.page").value(2))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(3));
+    }
+
+    @Test
+    void invalidListingPaginationReturnsBadRequest() throws Exception {
+        when(eventService.listEvents(0, 10, null, null))
+                .thenThrow(new InvalidRequestException("Solicitud inválida."));
+
+        mockMvc.perform(get("/api/v1/events").param("page", "0").param("size", "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
     @ParameterizedTest
