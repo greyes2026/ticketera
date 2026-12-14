@@ -179,6 +179,8 @@ La ruta se autoriza exclusivamente mediante `X-Service-Token`: un JWT de usuario
 
 Los candidatos provienen exclusivamente del catálogo público de eventos publicados y futuros. No exponer borradores, eventos privados ni eventos propios no públicos de un organizador.
 
+En los listados y búsquedas cacheados del catálogo público de `ms-eventos` se acepta que un evento cuyo `startsAt` llega durante la vigencia de una entrada permanezca visible solo hasta el vencimiento natural de esa entrada, con TTL fijo de 2 minutos; no se extiende su vigencia ni se suman otros 2 minutos después de vencer. No se incorporan mecanismos adicionales de caducidad temporal en Eventos. Antes del scoring y del ranking, `ms-recomendaciones` descarta los candidatos con `startsAt <= now()` usando el reloj al procesar la solicitud, para mantener el requisito estricto de candidatos futuros en ese momento; este filtro no modifica el catálogo público.
+
 `ms-recomendaciones` consume la API de `ms-eventos`. No puede reutilizar directamente `EventRepository`, `EventService` ni su BD por estar en otro proceso. Inspeccionar si el endpoint público existente entrega todos los campos necesarios y cómo recorrer la paginación.
 
 ### 5.3 Fallback
@@ -356,6 +358,7 @@ Contrato real observado:
 - Aunque `page` y `size` se declaran opcionales en el controlador, el servicio rechaza `null` y valores menores a 1; en la práctica ambos son obligatorios y positivos.
 - La paginación es base 1. La respuesta contiene `content`, `page`, `size`, `totalElements` y `totalPages`.
 - En la rama anónima, el servicio devuelve solamente eventos públicos futuros; el repositorio filtra `status = 'PUBLICADO'` y `startsAt > now`.
+- Este comportamiento fue relevado sin considerar la caché de Etapa II; para listados y búsquedas cacheados se aplica la excepción acotada de la sección 5.2.
 - La consulta actual ordena por `startsAt ASC`, sin criterio secundario `eventId`.
 - El `EventResponse` declara `eventId`, `name`, `description`, `type`, `categoryId`, `participants`, `startsAt`, `location`, `status`, `configurationVersion` y `zones`.
 - En `listEvents()` se mapean `eventId`, `name`, `description`, `type`, `categoryId`, `status`, `startsAt`, `location` y `participants`. El commit `6cc63aa` (`fix(eventos): include description in event listings`) agregó `resp.setDescription(event.getDescription())` al mapeo de cada `EventResponse`; la entidad `Event` ya dispone de ese atributo y sus accesores.
@@ -496,6 +499,8 @@ Se establecen los siguientes rangos de TTL según el tipo de dato, ajustados seg
 | Listados y búsquedas | 2–5 minutos |
 | Disponibilidad, cupos y precios | 10–30 segundos o sin caché |
 
+Para listados y búsquedas se adopta el TTL fijo de 2 minutos, dentro del rango indicado. La permanencia temporal de eventos que inician durante la vigencia de una entrada queda limitada a su vencimiento natural, según la sección 5.2.
+
 ### 10.4 Consistencia e invalidación
 
 La modificación del catálogo y el registro de la notificación de invalidación mediante Transactional Outbox se realizan atómicamente en PostgreSQL, dentro de la misma transacción. La propagación de la invalidación hacia Redis es eventual; los fallos temporales se gestionan mediante reintentos y el TTL funciona como mecanismo complementario de seguridad.
@@ -552,6 +557,7 @@ No eliminar ni reemplazar los ítems preexistentes del documento de deuda técni
 - DTO de cada recomendación: `eventId`, `name`, `description`, `type`, `participants`, `startsAt` y `location`; no exponer `categoryId` ni puntaje. El frontend navega al detalle utilizando `eventId`.
 - Fallback para historial vacío o inválido, falta de coincidencias, fallo de consulta del historial o resolución incompleta, inválida o fallida del batch de categorías.
 - Candidatos públicos, publicados y futuros; API pública de Eventos consultada sin JWT de usuario.
+- Se acepta la excepción temporal de listados y búsquedas cacheados de Eventos hasta el vencimiento natural de su entrada de 2 minutos; Recomendaciones filtra los candidatos ya iniciados antes del scoring y del ranking, conforme a la sección 5.2.
 - Orden fallback `startsAt ASC`, `eventId ASC`.
 - Orden personalizado puntaje DESC, `startsAt ASC`, `eventId ASC`.
 - Con historial válido, excluir solo los IDs efectivamente devueltos por Ventas, hasta 20, incluso en fallback por categorías; no se garantiza excluir compras anteriores omitidas. Sin historial utilizable no se aplica exclusión. En resultados personalizados, puntaje 0 solo completa el límite si existe al menos una coincidencia de puntaje 1.

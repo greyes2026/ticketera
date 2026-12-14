@@ -30,7 +30,16 @@ Las entradas cacheadas SHALL expirar dentro del rango definido para su tipo; el 
 
 #### Scenario: Listado o búsqueda
 - **WHEN** se almacena en caché un listado o resultado de búsqueda del catálogo
-- **THEN** su TTL está entre 2 y 5 minutos
+- **THEN** su TTL fijo es de 2 minutos
+
+#### Scenario: Evento que inicia durante la vigencia de la entrada
+- **WHEN** un evento incluido en un listado o búsqueda cacheado alcanza su `startsAt` mientras la entrada está vigente
+- **THEN** se acepta que permanezca visible únicamente hasta el vencimiento natural de esa entrada de 2 minutos, sin extender su vigencia ni sumar otros 2 minutos después de vencer
+
+#### Scenario: Consulta después del vencimiento
+- **WHEN** una consulta de listado o búsqueda no encuentra una entrada vigente tras el vencimiento de la entrada anterior
+- **THEN** el resultado se reconstruye desde PostgreSQL aplicando el filtro de eventos futuros, sin utilizar la entrada vencida
+- **AND** no se agregan mecanismos adicionales de caducidad temporal en `ms-eventos`
 
 #### Scenario: Disponibilidad, cupos o precios
 - **WHEN** se almacena en caché disponibilidad, cupos o precios
@@ -54,7 +63,7 @@ Las modificaciones confirmadas que afectan el catálogo SHALL generar invalidaci
 
 #### Scenario: Contratos de consulta existentes
 - **WHEN** un consumidor utiliza los contratos existentes de consulta del catálogo
-- **THEN** la estrategia de caché conserva la compatibilidad de esos contratos
+- **THEN** la estrategia de caché conserva la compatibilidad de esos contratos, con la excepción temporal explícita para listados y búsquedas indicada en el requisito de expiración
 
 ### Requirement: Entrega confiable e idempotente de invalidaciones
 El procesamiento de invalidaciones SHALL tolerar fallos temporales mediante reintentos, procesar reentregas de forma idempotente y evitar que datos obsoletos vuelvan a cargarse en caché tras cambios confirmados.

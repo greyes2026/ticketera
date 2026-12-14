@@ -89,11 +89,29 @@ El recomendador SHALL validar la respuesta batch y aplicar puntuación personali
 - **THEN** el recomendador considera inválido el payload y no aplica puntuación personalizada
 
 ### Requirement: Selección de candidatos públicos
-La API SHALL recomendar únicamente eventos públicos, publicados y futuros obtenidos del catálogo de Eventos, y SHALL conservar la paginación y deduplicar candidatos por `eventId`.
+La API SHALL recomendar únicamente eventos públicos, publicados y futuros obtenidos del catálogo de Eventos, y SHALL conservar la paginación y deduplicar candidatos por `eventId`. Un evento es futuro si y solo si `startsAt > now()`. En cada solicitud, el recomendador SHALL comprobar esta condición usando el reloj al procesarla y descartar los candidatos con `startsAt <= now()` antes del scoring y del ranking, tanto en el flujo personalizado como en el fallback.
 
 #### Scenario: Recorrido de las páginas del catálogo
 - **WHEN** el catálogo informa páginas disponibles
-- **THEN** el recomendador solicita las páginas desde `page=1` hasta `totalPages`, con `page` y `size` positivos y numeración desde `1`, y elimina duplicados por `eventId` sin alterar el orden propietario `startsAt ASC` para recorrerlas; el catálogo contiene únicamente eventos públicos con `status = 'PUBLICADO'` y `startsAt > now`
+- **THEN** el recomendador solicita las páginas desde `page=1` hasta `totalPages`, con `page` y `size` positivos y numeración desde `1`, y elimina duplicados por `eventId` sin alterar el orden propietario `startsAt ASC` para recorrerlas
+
+#### Scenario: Evento iniciado en una entrada cacheada vigente
+- **WHEN** un evento incluido en un listado o búsqueda cacheado de `ms-eventos` alcanza su `startsAt` mientras la entrada está vigente
+- **THEN** el catálogo puede entregarlo temporalmente hasta el vencimiento natural de esa entrada, cuyo TTL fijo es de 2 minutos, sin extenderlo ni sumar otros 2 minutos, conforme a la SSOT y a `event-catalog-cache`
+
+#### Scenario: Candidato con inicio futuro
+- **WHEN** un candidato público y publicado tiene `startsAt > now()` al comprobarlo durante el procesamiento de la solicitud
+- **THEN** se considera futuro y puede participar en la selección según las demás reglas aplicables
+
+#### Scenario: Candidato iniciado o en el instante de inicio
+- **WHEN** un candidato del catálogo tiene `startsAt < now()` o `startsAt = now()` al comprobarlo durante el procesamiento de la solicitud, incluso si proviene de una entrada cacheada vigente
+- **THEN** el recomendador lo descarta antes del scoring y del ranking, tanto en el flujo personalizado como en el fallback
+- **AND** el conjunto de candidatos utilizado para construir recomendaciones contiene exclusivamente eventos futuros en el momento de la comparación
+- **AND** esta validación no altera el catálogo, su paginación ni el TTL de 2 minutos de sus listados y búsquedas
+
+#### Scenario: Todos los candidatos han iniciado
+- **WHEN** el catálogo responde correctamente con candidatos pero todos tienen `startsAt <= now()` al comprobarlos durante el procesamiento de la solicitud
+- **THEN** la API responde `200 OK` con `source: "FALLBACK"`, `recommendations: []` y `historyAvailable` según el resultado de la consulta de Ventas
 
 #### Scenario: Catálogo sin candidatos
 - **WHEN** Eventos responde correctamente con `totalPages = 0`
