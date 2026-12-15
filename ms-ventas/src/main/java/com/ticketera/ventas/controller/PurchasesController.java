@@ -2,19 +2,17 @@ package com.ticketera.ventas.controller;
 
 import com.ticketera.ventas.dto.*;
 import com.ticketera.ventas.persistence.IdempotencyKeyRepository;
+import com.ticketera.ventas.security.ServiceTokenValidator;
 import com.ticketera.ventas.service.PurchaseService;
 import com.ticketera.ventas.service.SalesCloseService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -28,17 +26,17 @@ public class PurchasesController {
     private final SalesCloseService salesCloseService;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
     private final ObjectMapper objectMapper;
-    private final String configuredServiceToken;
+    private final ServiceTokenValidator serviceTokenValidator;
 
     public PurchasesController(PurchaseService purchaseService,
                               SalesCloseService salesCloseService,
                               IdempotencyKeyRepository idempotencyKeyRepository,
-                              @Value("${service.token:}") String configuredServiceToken) {
+                              ServiceTokenValidator serviceTokenValidator) {
         this.purchaseService = purchaseService;
         this.salesCloseService = salesCloseService;
         this.idempotencyKeyRepository = idempotencyKeyRepository;
         this.objectMapper = new ObjectMapper();
-        this.configuredServiceToken = configuredServiceToken;
+        this.serviceTokenValidator = serviceTokenValidator;
     }
 
     @PostMapping("/purchases")
@@ -188,7 +186,7 @@ public class PurchasesController {
         }
 
         // Validate service token
-        if (!validateServiceToken(serviceToken)) {
+        if (!serviceTokenValidator.isValid(serviceToken)) {
             ErrorResponse error = new ErrorResponse("UNAUTHORIZED", "Credenciales inválidas o ausentes.", "");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(error);
         }
@@ -231,16 +229,6 @@ public class PurchasesController {
             ErrorResponse error = new ErrorResponse("INTERNAL_ERROR", "Error interno.", "");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
         }
-    }
-
-    private boolean validateServiceToken(String serviceToken) {
-        if (configuredServiceToken == null || configuredServiceToken.isBlank()
-                || serviceToken == null || serviceToken.isBlank()) {
-            return false;
-        }
-        return MessageDigest.isEqual(
-                configuredServiceToken.getBytes(StandardCharsets.UTF_8),
-                serviceToken.getBytes(StandardCharsets.UTF_8));
     }
 
     private IdempotentWaitResult waitForIdempotentResult(

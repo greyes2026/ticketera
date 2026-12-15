@@ -1,0 +1,58 @@
+schema: spec-driven
+
+githubCopilot:
+  cloudAgent: false
+
+context: |
+  ## A. Contexto del proyecto
+
+  - Proyecto académico: Ticketera Virtual para Tópicos de Ingeniería de Software II.
+  - Idioma de todos los artefactos y comunicación: español.
+  - Fuentes autorizadas:
+    - Enunciado-TP-2026.md
+    - contratos-v2.md
+  - Ambas fuentes constituyen conjuntamente el marco normativo del proyecto.
+  - El proyecto tiene alcance de MVP académico de Primera Entrega.
+
+  ## B. Reglas de comportamiento transversal
+
+  - Analizar y cruzar ambas fuentes autorizadas antes de elaborar propuestas o especificaciones.
+  - No inventar requisitos, reglas de negocio ni decisiones técnicas fuera de las fuentes autorizadas.
+  - Diferenciar explícitamente los hechos documentados de las inferencias técnicas.
+  - Identificar contradicciones, dudas e información faltante; consultar al desarrollador antes de resolver ambigüedades.
+  - No cuestionar ni reabrir decisiones previamente aprobadas.
+  - Mantener el alcance del MVP académico y evitar sobreingeniería, complejidad innecesaria y patrones enterprise que no estén justificados.
+  - **Restricción absoluta de Explore (solo lectura):** Durante `/opsx-explore` o `/openspec-explore` (fase Explore), analizar exclusivamente las fuentes autorizadas y el estado actual del repositorio. Está terminantemente prohibido implementar código o crear, editar, eliminar o mover archivos, así como **solicitar autorización al usuario para realizar escrituras**. Ante cualquier pedido o sugerencia de modificar archivos en Explore, debes rechazarlo directamente y recordar que debe ejecutarse fuera de Explore (mediante `propose` o `apply`). Esta regla anula cualquier permiso condicional de escritura de la skill.
+  - **Acuerdos de alcance MVP ya cerrados (no reabrir ni marcar como bloqueantes):**
+    - **Estado `FINALIZADO`:** En Etapa I no se implementa transición automática ni endpoint para finalizar eventos; solo se respeta como estado válido en las consultas y rechazos ya definidos en `contratos-v2.md`.
+    - **Simulador de pago (`422 PAYMENT_REJECTED`):** El disparador determinista de rechazo es un detalle interno de diseño y pruebas de `ms-ventas`, no un bloqueante de alcance del MVP.
+    - **Bitácora (RabbitMQ):** No se exige autenticación adicional a nivel de mensaje para los servicios emisores; se utiliza la conexión estándar al broker y la topología definida en `contratos-v2.md`.
+
+rules:
+  proposal:
+    - Listar explícitamente dudas, contradicciones o vacíos detectados en las fuentes autorizadas.
+    - No reabrir decisiones previamente aprobadas.
+
+  specs:
+    - Trazar cada requisito estrictamente a Enunciado-TP-2026.md o contratos-v2.md, sin agregar casos no contemplados.
+
+  design:
+    - Respetar los contratos definidos en contratos-v2.md.
+    - Mantener una arquitectura simple orientada al MVP.
+    - Evitar patrones enterprise innecesarios y complejidad que no esté justificada por el alcance acordado.
+
+  tasks:
+    - Dividir el trabajo en tareas pequeñas, verificables y estrictamente necesarias para el alcance acordado.
+
+operations:
+  apply:
+    guidance:
+      - No comenzar la implementación hasta que los artefactos necesarios del cambio estén aprobados.
+      - Cumplir estrictamente con contratos-v2.md, las especificaciones aprobadas y el alcance MVP definido.
+
+  archive:
+    guidance:
+      - Verificar la coherencia entre las especificaciones, las tareas completadas y el código implementado antes de cerrar el cambio.
+      - Comprobar que todos los requisitos incluidos en el alcance del cambio estén cubiertos.
+      - Verificar que no existan desviaciones respecto a contratos-v2.md.
+      - No exigir la implementación de requisitos pertenecientes a otros cambios pendientes.

@@ -11,8 +11,8 @@ if [ -f ".env" ]; then
   set +a
 fi
 
-SERVICES=("ms-identidad" "ms-eventos" "ms-ventas" "ms-bitacora")
-PORTS=(8081 8082 8083 8084)
+SERVICES=("ms-identidad" "ms-eventos" "ms-ventas" "ms-bitacora" "ms-recomendaciones")
+PORTS=(8081 8082 8083 8084 8085)
 
 JAR_VERSION="${JAR_VERSION:-1.0.0}"
 LOGS_DIR="${ROOT_DIR}/logs"

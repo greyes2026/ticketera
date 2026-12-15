@@ -11,6 +11,11 @@ import com.ticketera.eventos.persistence.EventZoneRepository;
 import com.ticketera.eventos.persistence.OutboxRepository;
 import com.ticketera.eventos.persistence.ParticipantRepository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import java.time.OffsetDateTime;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -98,5 +103,53 @@ class EventServiceTest {
 
         verify(eventRepository).saveAndFlush(any(Event.class));
         verify(eventZoneRepository, times(2)).save(any(EventZone.class));
+    }
+
+    @Test
+    void listEventsReturnsDescription() {
+        EventRepository eventRepository = mock(EventRepository.class);
+        ParticipantRepository participantRepository = mock(ParticipantRepository.class);
+        EventParticipantRepository eventParticipantRepository = mock(EventParticipantRepository.class);
+        EventZoneRepository eventZoneRepository = mock(EventZoneRepository.class);
+        EventPublicationRepository eventPublicationRepository = mock(EventPublicationRepository.class);
+        OutboxRepository outboxRepository = mock(OutboxRepository.class);
+
+        EventService eventService = new EventService(
+                eventRepository,
+                participantRepository,
+                eventParticipantRepository,
+                eventZoneRepository,
+                eventPublicationRepository,
+                outboxRepository
+        );
+
+        Event event = new Event(
+                "evt-test-1",
+                "Evento de prueba",
+                "Descripción que debe conservarse",
+                "CONFERENCIA",
+                "CONFERENCIAS",
+                "Salta",
+                OffsetDateTime.now().plusDays(1),
+                "owner-1"
+        );
+        event.setStatus("PUBLICADO");
+
+        when(eventRepository.findPublicPublishedEvents(
+                any(OffsetDateTime.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(event)));
+
+        when(eventParticipantRepository.findById_EventId("evt-test-1"))
+                .thenReturn(List.of());
+
+        Page<EventResponse> result = eventService.listEvents(
+            1, 10, null, List.of("CLIENTE")
+        );
+
+        assertEquals(1, result.getContent().size());
+        assertEquals(
+                "Descripción que debe conservarse",
+                result.getContent().get(0).getDescription()
+        );
     }
 }

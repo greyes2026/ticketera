@@ -41,6 +41,10 @@ jwt:
 service:
   token: ${SERVICE_TOKEN:}
 
+sales:
+  history:
+    page-size: ${SALES_HISTORY_PAGE_SIZE:20}
+
 ms:
   eventos:
     url: ${MS_EVENTOS_URL:http://localhost:8082}

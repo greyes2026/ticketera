@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: ms-recomendaciones
+
+server:
+  port: 8085
+
+jwt:
+  public-key: ${JWT_PUBLIC_KEY:}
+
+service:
+  token: ${SERVICE_TOKEN:}
+
+recommendations:
+  http:
+    sales:
+      base-url: ${RECOMMENDATIONS_HTTP_SALES_BASE_URL:}
+      connect-timeout: ${RECOMMENDATIONS_HTTP_SALES_CONNECT_TIMEOUT:5s}
+      read-timeout: ${RECOMMENDATIONS_HTTP_SALES_READ_TIMEOUT:5s}
+    events:
+      base-url: ${RECOMMENDATIONS_HTTP_EVENTS_BASE_URL:}
+      connect-timeout: ${RECOMMENDATIONS_HTTP_EVENTS_CONNECT_TIMEOUT:5s}
+      read-timeout: ${RECOMMENDATIONS_HTTP_EVENTS_READ_TIMEOUT:5s}
+  sales:
+    max-events: ${RECOMMENDATIONS_SALES_MAX_EVENTS:5}
+  catalog:
+    page-size: ${RECOMMENDATIONS_CATALOG_PAGE_SIZE:20}

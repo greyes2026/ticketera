@@ -5,6 +5,7 @@ import com.ticketera.ventas.domain.IdempotencyKey;
 import com.ticketera.ventas.dto.ErrorResponse;
 import com.ticketera.ventas.dto.PurchaseRequest;
 import com.ticketera.ventas.persistence.IdempotencyKeyRepository;
+import com.ticketera.ventas.security.ServiceTokenValidator;
 import com.ticketera.ventas.service.PurchaseService;
 import com.ticketera.ventas.service.SalesCloseService;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,7 +41,8 @@ class PurchasesControllerTest {
     @BeforeEach
     void setUp() {
         controller = new PurchasesController(
-                purchaseService, salesCloseService, idempotencyKeyRepository, "service-token");
+                purchaseService, salesCloseService, idempotencyKeyRepository,
+                new ServiceTokenValidator("service-token"));
         request = new PurchaseRequest();
         request.setEventId("evt-001");
         authentication = new UsernamePasswordAuthenticationToken(
