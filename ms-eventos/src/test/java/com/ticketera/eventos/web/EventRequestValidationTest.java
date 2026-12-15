@@ -1,5 +1,6 @@
 package com.ticketera.eventos.web;
 
+import com.ticketera.eventos.catalog.CatalogInvalidationRecorder;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketera.eventos.config.JwtTokenProvider;
 import com.ticketera.eventos.domain.Event;
@@ -60,6 +61,8 @@ class EventRequestValidationTest {
     @Mock
     private OutboxRepository outboxRepository;
     @Mock
+    private CatalogInvalidationRecorder catalogInvalidationRecorder;
+    @Mock
     private JwtTokenProvider jwtTokenProvider;
 
     private MockMvc mockMvc;
@@ -69,7 +72,7 @@ class EventRequestValidationTest {
     void setUp() {
         eventService = spy(new EventService(
                 eventRepository, participantRepository, eventParticipantRepository, eventZoneRepository,
-                eventPublicationRepository, outboxRepository));
+                eventPublicationRepository, outboxRepository, catalogInvalidationRecorder));
         mockMvc = MockMvcBuilders.standaloneSetup(
                 new EventController(eventService, jwtTokenProvider, new ObjectMapper()))
                 .build();

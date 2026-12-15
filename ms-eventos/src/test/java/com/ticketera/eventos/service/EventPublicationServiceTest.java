@@ -1,5 +1,6 @@
 package com.ticketera.eventos.service;
 
+import com.ticketera.eventos.catalog.CatalogInvalidationRecorder;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketera.eventos.domain.Event;
 import com.ticketera.eventos.domain.EventPublication;
@@ -46,6 +47,8 @@ class EventPublicationServiceTest {
     private EventPublicationRepository publicationRepository;
     @Mock
     private OutboxRepository outboxRepository;
+    @Mock
+    private CatalogInvalidationRecorder catalogInvalidationRecorder;
 
     private EventPublicationService service;
 
@@ -57,6 +60,7 @@ class EventPublicationServiceTest {
                 publicationRepository,
                 outboxRepository,
                 new ObjectMapper(),
+                catalogInvalidationRecorder,
                 java.time.Duration.ofSeconds(30),
                 "inventory.initialize",
                 "event.published",

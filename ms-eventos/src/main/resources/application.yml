@@ -68,6 +68,11 @@ events:
     timeout: ${EVENTS_SALES_CLOSE_TIMEOUT:5s}
   outbox:
     poll-interval: ${EVENT_OUTBOX_POLL_INTERVAL:1000}
+  # Propagación a Redis de las invalidaciones del catálogo (independiente de la outbox de RabbitMQ).
+  catalog-invalidation:
+    poll-interval: ${EVENTS_CATALOG_INVALIDATION_POLL_INTERVAL:1000}
+    retry-delay: ${EVENTS_CATALOG_INVALIDATION_RETRY_DELAY:5s}
+    batch-size: ${EVENTS_CATALOG_INVALIDATION_BATCH_SIZE:100}
   amqp:
     exchange: ${EVENTS_PUBLICATION_EXCHANGE:ticketera.publication}
     dead-letter-exchange: ${EVENTS_DEAD_LETTER_EXCHANGE:dlx.mvp.events}

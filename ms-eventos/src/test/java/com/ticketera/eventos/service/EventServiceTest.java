@@ -1,5 +1,6 @@
 package com.ticketera.eventos.service;
 
+import com.ticketera.eventos.catalog.CatalogInvalidationRecorder;
 import com.ticketera.eventos.domain.Event;
 import com.ticketera.eventos.domain.EventZone;
 import com.ticketera.eventos.dto.CreateEventRequest;
@@ -30,6 +31,7 @@ class EventServiceTest {
         EventZoneRepository eventZoneRepository = mock(EventZoneRepository.class);
         EventPublicationRepository eventPublicationRepository = mock(EventPublicationRepository.class);
         OutboxRepository outboxRepository = mock(OutboxRepository.class);
+        CatalogInvalidationRecorder catalogInvalidationRecorder = mock(CatalogInvalidationRecorder.class);
 
         when(eventRepository.saveAndFlush(any(Event.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -40,7 +42,8 @@ class EventServiceTest {
                 eventParticipantRepository,
                 eventZoneRepository,
                 eventPublicationRepository,
-                outboxRepository
+                outboxRepository,
+                catalogInvalidationRecorder
         );
 
         CreateEventRequest request = new CreateEventRequest();

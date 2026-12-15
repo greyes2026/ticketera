@@ -1,5 +1,7 @@
 package com.ticketera.eventos.service;
 
+import com.ticketera.eventos.catalog.CatalogInvalidationReason;
+import com.ticketera.eventos.catalog.CatalogInvalidationRecorder;
 import com.ticketera.eventos.domain.*;
 import com.ticketera.eventos.dto.CreateEventRequest;
 import com.ticketera.eventos.dto.EventResponse;
@@ -26,6 +28,7 @@ public class EventService {
     private final EventZoneRepository eventZoneRepository;
     private final EventPublicationRepository eventPublicationRepository;
     private final OutboxRepository outboxRepository;
+    private final CatalogInvalidationRecorder catalogInvalidationRecorder;
     private final DateTimeFormatter isoFormatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
     
     public EventService(EventRepository eventRepository, 
@@ -33,13 +36,15 @@ public class EventService {
                         EventParticipantRepository eventParticipantRepository,
                         EventZoneRepository eventZoneRepository,
                         EventPublicationRepository eventPublicationRepository,
-                        OutboxRepository outboxRepository) {
+                        OutboxRepository outboxRepository,
+                        CatalogInvalidationRecorder catalogInvalidationRecorder) {
         this.eventRepository = eventRepository;
         this.participantRepository = participantRepository;
         this.eventParticipantRepository = eventParticipantRepository;
         this.eventZoneRepository = eventZoneRepository;
         this.eventPublicationRepository = eventPublicationRepository;
         this.outboxRepository = outboxRepository;
+        this.catalogInvalidationRecorder = catalogInvalidationRecorder;
     }
     
     @Transactional
@@ -158,8 +163,14 @@ public class EventService {
             throw new EventStateConflictException("No se puede actualizar la descripción del evento en su estado actual.");
         }
 
+        String previousDescription = event.getDescription();
         if (eventRepository.updateDescription(eventId, description, OffsetDateTime.now()) != 1) {
             throw new IllegalStateException("No se pudo actualizar la descripción del evento.");
+        }
+        // Solo un evento PUBLICADO puede estar en el catálogo público. No se filtra por startsAt:
+        // un evento ya iniciado todavía puede figurar en un listado cacheado hasta su vencimiento.
+        if ("PUBLICADO".equals(event.getStatus()) && !Objects.equals(previousDescription, description)) {
+            catalogInvalidationRecorder.record(eventId, CatalogInvalidationReason.DESCRIPTION_UPDATED);
         }
         return new EventResponse(event.getEventId(), event.getStatus());
     }
