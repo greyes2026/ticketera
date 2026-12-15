@@ -13,6 +13,27 @@
 Backend de una ticketera virtual para gestionar usuarios, eventos, inventario, compras y auditoría, con un servicio independiente de recomendaciones personalizadas incorporado en la Etapa II.
 Este README resume la arquitectura, las funcionalidades implementadas y los recursos del proyecto.
 
+## Documentación y recursos
+
+| Documentación / Recurso | Contenido |
+|---|---|
+| [docs/openapi/](docs/openapi/) | OpenAPI 3.0.3 de [Identidad](docs/openapi/identidad.yaml), [Eventos](docs/openapi/eventos.yaml), [Ventas](docs/openapi/ventas.yaml) y [Bitácora](docs/openapi/bitacora.yaml). |
+| [arquitectura-ticketera.mmd](arquitectura-ticketera.mmd) | Diagrama de arquitectura general de la Ticketera: microservicios, persistencia y comunicación entre componentes. |
+| [docs/mockups/](docs/mockups/) | Prototipo estático y navegable para visualizar recorridos, pantallas y permisos. No llama al backend ni ejecuta operaciones. |
+| [scripts/](scripts/) | `servicios-docentes.sh` inicia, detiene y consulta el estado de los microservicios. |
+| [openspec/specs/](openspec/specs/) | Especificaciones vigentes de las capacidades del sistema. |
+| [openspec/acuerdos-implementacion.md](openspec/acuerdos-implementacion.md) | Decisiones y parches de MVP aprobados. |
+| [Change archivado de Etapa I](openspec/changes/archive/2026-12-12-etapa-i-ticketera-core/) | Propuesta, diseño, tareas y registro de la etapa completada. |
+| [Change archivado de Etapa II](openspec/changes/archive/2026-12-15-etapa-ii-ticketera/) | Propuesta, diseño, tareas, contratos y especificaciones de la etapa. |
+| [SSOT de Etapa II](openspec/ssot-etapa-ii.md) | Fuente única de verdad para el alcance y los acuerdos de la Etapa II. |
+| [contratos-v2.md](openspec/changes/archive/2026-12-12-etapa-i-ticketera-core/contratos-v2.md) | Contrato de mensajes e integraciones entre servicios. |
+| [fuentes/DEUDA-TECNICA.md](fuentes/DEUDA-TECNICA.md) | Limitaciones conocidas y aspectos pendientes de evolución. |
+| [fuentes/ADR.md](fuentes/ADR.md) | Registro de decisiones arquitectónicas (ADR) del proyecto: arquitectura de microservicios, persistencia, mensajería, autenticación y diseño del recomendador. |
+| [fuentes/EXPLORACION-ETAPA-I.md](fuentes/EXPLORACION-ETAPA-I.md) | Exploración inicial del MVP: criterios, decisiones y contratos de alto nivel que antecedieron al diseño y la implementación. Documento histórico, no normativo. |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Pautas de contribución del repositorio. |
+| [DATOS-PARA-PRUEBAS.md](DATOS-PARA-PRUEBAS.md) | Datos y escenarios de prueba para la evaluación. |
+| [database/backup/](database/backup/) | Respaldos PostgreSQL de las cuatro bases de datos, preparados para restaurar el entorno de evaluación. |
+
 ## Proyecto y stack
 
 El MVP evolucionó de cuatro a cinco microservicios Spring Boot entre las Etapas I y II. Los endpoints protegidos validan JWT RS256; RabbitMQ transporta flujos asíncronos entre servicios y PostgreSQL mantiene datos separados por dominio. En la Etapa II se incorporó un servicio opcional de recomendaciones, que consulta por HTTP el historial de compras y el catálogo de eventos.
@@ -228,26 +249,6 @@ Para detener la infraestructura:
 ```bash
 docker compose down
 ```
-
-## Documentación y recursos
-
-| Documentación / Recurso | Contenido |
-|---|---|
-| [docs/openapi/](docs/openapi/) | OpenAPI 3.0.3 de [Identidad](docs/openapi/identidad.yaml), [Eventos](docs/openapi/eventos.yaml), [Ventas](docs/openapi/ventas.yaml) y [Bitácora](docs/openapi/bitacora.yaml). |
-| [arquitectura-ticketera.mmd](arquitectura-ticketera.mmd) | Diagrama de arquitectura general de la Ticketera: microservicios, persistencia y comunicación entre componentes. |
-| [docs/mockups/](docs/mockups/) | Prototipo estático y navegable para visualizar recorridos, pantallas y permisos. No llama al backend ni ejecuta operaciones. |
-| [scripts/](scripts/) | `servicios-docentes.sh` inicia, detiene y consulta el estado de los microservicios. |
-| [openspec/specs/](openspec/specs/) | Especificaciones vigentes de las capacidades del sistema. |
-| [openspec/acuerdos-implementacion.md](openspec/acuerdos-implementacion.md) | Decisiones y parches de MVP aprobados. |
-| [Change archivado de Etapa I](openspec/changes/archive/2026-12-12-etapa-i-ticketera-core/) | Propuesta, diseño, tareas y registro de la etapa completada. |
-| [Change archivado de Etapa II](openspec/changes/archive/2026-12-15-etapa-ii-ticketera/) | Propuesta, diseño, tareas, contratos y especificaciones de la etapa. |
-| [SSOT de Etapa II](openspec/ssot-etapa-ii.md) | Fuente única de verdad para el alcance y los acuerdos de la Etapa II. |
-| [contratos-v2.md](openspec/changes/archive/2026-12-12-etapa-i-ticketera-core/contratos-v2.md) | Contrato de mensajes e integraciones entre servicios. |
-| [fuentes/DEUDA-TECNICA.md](fuentes/DEUDA-TECNICA.md) | Limitaciones conocidas y aspectos pendientes de evolución. |
-| [fuentes/EXPLORACION-ETAPA-I.md](fuentes/EXPLORACION-ETAPA-I.md) | Exploración inicial del MVP: criterios, decisiones y contratos de alto nivel que antecedieron al diseño y la implementación. Documento histórico, no normativo. |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Pautas de contribución del repositorio. |
-| [DATOS-PARA-PRUEBAS.md](DATOS-PARA-PRUEBAS.md) | Datos y escenarios de prueba para la evaluación. |
-| [database/backup/](database/backup/) | Respaldos PostgreSQL de las cuatro bases de datos, preparados para restaurar el entorno de evaluación. |
 
 ## Alcance y funcionalidades fuera de esta entrega
 
