@@ -1,5 +1,6 @@
 package com.ticketera.eventos.service;
 
+import com.ticketera.eventos.catalog.CatalogInvalidationRecorder;
 import com.ticketera.eventos.domain.Event;
 import com.ticketera.eventos.domain.EventZone;
 import com.ticketera.eventos.domain.EventParticipant;
@@ -45,13 +46,14 @@ class EventDescriptionServiceTest {
     @Mock private EventZoneRepository eventZoneRepository;
     @Mock private EventPublicationRepository publicationRepository;
     @Mock private OutboxRepository outboxRepository;
+    @Mock private CatalogInvalidationRecorder catalogInvalidationRecorder;
 
     private EventService service;
 
     @BeforeEach
     void setUp() {
         service = new EventService(eventRepository, participantRepository, eventParticipantRepository,
-                eventZoneRepository, publicationRepository, outboxRepository);
+                eventZoneRepository, publicationRepository, outboxRepository, catalogInvalidationRecorder);
     }
 
     @ParameterizedTest

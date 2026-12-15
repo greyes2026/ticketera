@@ -1,5 +1,7 @@
 package com.ticketera.eventos.service;
 
+import com.ticketera.eventos.catalog.CatalogInvalidationReason;
+import com.ticketera.eventos.catalog.CatalogInvalidationRecorder;
 import com.ticketera.eventos.client.SalesCloseClient;
 import com.ticketera.eventos.domain.Event;
 import com.ticketera.eventos.dto.SalesCloseResponse;
@@ -23,12 +25,15 @@ public class UnpublicationService {
 
     private final EventRepository eventRepository;
     private final SalesCloseClient salesCloseClient;
+    private final CatalogInvalidationRecorder catalogInvalidationRecorder;
 
     public UnpublicationService(
             EventRepository eventRepository,
-            SalesCloseClient salesCloseClient) {
+            SalesCloseClient salesCloseClient,
+            CatalogInvalidationRecorder catalogInvalidationRecorder) {
         this.eventRepository = eventRepository;
         this.salesCloseClient = salesCloseClient;
+        this.catalogInvalidationRecorder = catalogInvalidationRecorder;
     }
 
     @Transactional(readOnly = true)
@@ -105,6 +110,8 @@ public class UnpublicationService {
         event.setStatus("BORRADOR");
         event.setUpdatedAt(OffsetDateTime.now());
         eventRepository.save(event);
+        // Salida del catálogo público, en la misma transacción REQUIRES_NEW que el cambio de estado.
+        catalogInvalidationRecorder.record(eventId, CatalogInvalidationReason.EVENT_UNPUBLISHED);
 
         logger.info("Evento {} persistido en estado BORRADOR tras cierre de ventas exitoso", eventId);
     }

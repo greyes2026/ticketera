@@ -1,5 +1,6 @@
 package com.ticketera.eventos.service;
 
+import com.ticketera.eventos.catalog.CatalogInvalidationRecorder;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketera.eventos.client.SalesCloseClient;
 import com.ticketera.eventos.domain.Event;
@@ -50,18 +51,22 @@ class UnpublicationServiceTest {
     @Mock
     private ObjectMapper objectMapper;
 
+    @Mock
+    private CatalogInvalidationRecorder catalogInvalidationRecorder;
+
     private UnpublicationService service;
     private EventPublicationService publicationService;
 
     @BeforeEach
     void setUp() {
-        service = new UnpublicationService(eventRepository, salesCloseClient);
+        service = new UnpublicationService(eventRepository, salesCloseClient, catalogInvalidationRecorder);
         publicationService = new EventPublicationService(
                 eventRepository,
                 eventZoneRepository,
                 publicationRepository,
                 outboxRepository,
                 objectMapper,
+                catalogInvalidationRecorder,
                 Duration.ofSeconds(30),
                 "inventory.initialize",
                 "event.published",

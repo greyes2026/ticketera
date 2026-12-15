@@ -61,6 +61,13 @@ service:
 sales:
   base-url: ${SALES_BASE_URL:http://localhost:8083}
 
+# Cache-Aside del catálogo público en Redis. Listados: TTL fijo de 2 minutos (no configurable).
+# Detalle: entre 15m y 60m según event-catalog-cache. Deshabilitada, los GET consultan solo PostgreSQL.
+catalog:
+  cache:
+    enabled: ${CATALOG_CACHE_ENABLED:true}
+    detail-ttl: ${CATALOG_CACHE_DETAIL_TTL:15m}
+
 events:
   publication:
     timeout: ${EVENT_PUBLICATION_TIMEOUT:30s}
@@ -68,6 +75,11 @@ events:
     timeout: ${EVENTS_SALES_CLOSE_TIMEOUT:5s}
   outbox:
     poll-interval: ${EVENT_OUTBOX_POLL_INTERVAL:1000}
+  # Propagación a Redis de las invalidaciones del catálogo (independiente de la outbox de RabbitMQ).
+  catalog-invalidation:
+    poll-interval: ${EVENTS_CATALOG_INVALIDATION_POLL_INTERVAL:1000}
+    retry-delay: ${EVENTS_CATALOG_INVALIDATION_RETRY_DELAY:5s}
+    batch-size: ${EVENTS_CATALOG_INVALIDATION_BATCH_SIZE:100}
   amqp:
     exchange: ${EVENTS_PUBLICATION_EXCHANGE:ticketera.publication}
     dead-letter-exchange: ${EVENTS_DEAD_LETTER_EXCHANGE:dlx.mvp.events}

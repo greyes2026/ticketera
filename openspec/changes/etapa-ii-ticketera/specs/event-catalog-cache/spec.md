@@ -7,7 +7,11 @@ Optimiza las consultas del catálogo público de eventos mediante una caché en 
 ## ADDED Requirements
 
 ### Requirement: Caché del catálogo público
-`ms-eventos` SHALL cachear el catálogo público mediante Redis 7 con patrón Cache-Aside, manteniendo PostgreSQL como fuente autoritativa.
+`ms-eventos` SHALL cachear el catálogo público mediante Redis 7 con patrón Cache-Aside, manteniendo PostgreSQL como fuente autoritativa. El alcance actual de esta caché SHALL limitarse al listado público (`GET /api/v1/events`) y al detalle público (`GET /api/v1/events/{eventId}`).
+
+#### Scenario: Consultas públicas cubiertas por la caché
+- **WHEN** se consulta el listado público o el detalle público del catálogo
+- **THEN** la consulta utiliza la caché del catálogo conforme a los requisitos de esta spec
 
 #### Scenario: Lectura con entrada vigente
 - **WHEN** una consulta pública del catálogo encuentra una entrada vigente en caché
@@ -28,16 +32,16 @@ Las entradas cacheadas SHALL expirar dentro del rango definido para su tipo; el 
 - **WHEN** se almacena en caché un detalle de evento
 - **THEN** su TTL está entre 15 y 60 minutos
 
-#### Scenario: Listado o búsqueda
-- **WHEN** se almacena en caché un listado o resultado de búsqueda del catálogo
+#### Scenario: Listado público
+- **WHEN** se almacena en caché un listado público del catálogo
 - **THEN** su TTL fijo es de 2 minutos
 
 #### Scenario: Evento que inicia durante la vigencia de la entrada
-- **WHEN** un evento incluido en un listado o búsqueda cacheado alcanza su `startsAt` mientras la entrada está vigente
+- **WHEN** un evento incluido en un listado público cacheado alcanza su `startsAt` mientras la entrada está vigente
 - **THEN** se acepta que permanezca visible únicamente hasta el vencimiento natural de esa entrada de 2 minutos, sin extender su vigencia ni sumar otros 2 minutos después de vencer
 
 #### Scenario: Consulta después del vencimiento
-- **WHEN** una consulta de listado o búsqueda no encuentra una entrada vigente tras el vencimiento de la entrada anterior
+- **WHEN** una consulta del listado público no encuentra una entrada vigente tras el vencimiento de la entrada anterior
 - **THEN** el resultado se reconstruye desde PostgreSQL aplicando el filtro de eventos futuros, sin utilizar la entrada vencida
 - **AND** no se agregan mecanismos adicionales de caducidad temporal en `ms-eventos`
 
@@ -51,7 +55,7 @@ Las modificaciones confirmadas que afectan el catálogo SHALL generar invalidaci
 #### Scenario: Cambio confirmado del catálogo
 - **WHEN** se confirma un cambio de atributos que afecta el catálogo público, una publicación o despublicación, o un cambio de estado o fecha que hace entrar o salir a un evento del conjunto público y futuro
 - **THEN** la modificación y el registro de la notificación de invalidación se confirman atómicamente en la misma transacción de PostgreSQL
-- **AND** la invalidación se propaga eventualmente a las entradas afectadas de detalles, listados y búsquedas en Redis
+- **AND** la invalidación se propaga eventualmente a las entradas afectadas de detalles y listados públicos en Redis
 
 #### Scenario: Transacción de modificación fallida
 - **WHEN** no se confirma la transacción que modifica el catálogo
@@ -63,7 +67,7 @@ Las modificaciones confirmadas que afectan el catálogo SHALL generar invalidaci
 
 #### Scenario: Contratos de consulta existentes
 - **WHEN** un consumidor utiliza los contratos existentes de consulta del catálogo
-- **THEN** la estrategia de caché conserva la compatibilidad de esos contratos, con la excepción temporal explícita para listados y búsquedas indicada en el requisito de expiración
+- **THEN** la estrategia de caché conserva la compatibilidad de esos contratos, con la excepción temporal explícita para el listado público indicada en el requisito de expiración
 
 ### Requirement: Entrega confiable e idempotente de invalidaciones
 El procesamiento de invalidaciones SHALL tolerar fallos temporales mediante reintentos, procesar reentregas de forma idempotente y evitar que datos obsoletos vuelvan a cargarse en caché tras cambios confirmados.

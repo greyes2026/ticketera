@@ -2,6 +2,8 @@ package com.ticketera.eventos.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticketera.eventos.catalog.CatalogInvalidationReason;
+import com.ticketera.eventos.catalog.CatalogInvalidationRecorder;
 import com.ticketera.eventos.domain.Event;
 import com.ticketera.eventos.domain.EventPublication;
 import com.ticketera.eventos.domain.EventZone;
@@ -46,6 +48,7 @@ public class EventPublicationService {
     private final EventPublicationRepository publicationRepository;
     private final OutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
+    private final CatalogInvalidationRecorder catalogInvalidationRecorder;
     private final Duration publicationTimeout;
     private final String initializationRoutingKey;
     private final String eventPublishedRoutingKey;
@@ -57,6 +60,7 @@ public class EventPublicationService {
             EventPublicationRepository publicationRepository,
             OutboxRepository outboxRepository,
             ObjectMapper objectMapper,
+            CatalogInvalidationRecorder catalogInvalidationRecorder,
             @Value("${events.publication.timeout:30s}") Duration publicationTimeout,
             @Value("${events.amqp.initialization-routing-key:inventory.initialize}") String initializationRoutingKey,
             @Value("${events.amqp.event-published-routing-key:event.published}") String eventPublishedRoutingKey,
@@ -66,6 +70,7 @@ public class EventPublicationService {
         this.publicationRepository = publicationRepository;
         this.outboxRepository = outboxRepository;
         this.objectMapper = objectMapper;
+        this.catalogInvalidationRecorder = catalogInvalidationRecorder;
         this.publicationTimeout = publicationTimeout;
         this.initializationRoutingKey = initializationRoutingKey;
         this.eventPublishedRoutingKey = eventPublishedRoutingKey;
@@ -388,7 +393,8 @@ public class EventPublicationService {
             return;
         }
 
-        if ("SUCCESS".equals(result.status())) {
+        boolean published = "SUCCESS".equals(result.status());
+        if (published) {
             event.setActivationStatus("SUCCESS");
             event.setActivationReason(null);
             event.setActivationMessage(null);
@@ -401,6 +407,12 @@ public class EventPublicationService {
         }
         event.setUpdatedAt(OffsetDateTime.now());
         eventRepository.save(event);
+
+        // Única entrada al catálogo público. Las guardas anteriores descartan reentregas,
+        // por lo que la invalidación se registra una sola vez por transición.
+        if (published) {
+            catalogInvalidationRecorder.record(event.getEventId(), CatalogInvalidationReason.EVENT_PUBLISHED);
+        }
     }
 
     private void validateActivationResult(SalesActivationResult result) {
