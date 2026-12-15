@@ -1,0 +1,176 @@
+openapi: 3.0.3
+info:
+  title: API de ms-recomendaciones
+  version: 1.0.0
+  description: API HTTP implementada por el microservicio de recomendaciones.
+servers:
+  - url: /
+tags:
+  - name: Recomendaciones
+  - name: Salud
+paths:
+  /api/v1/recommendations:
+    get:
+      tags:
+        - Recomendaciones
+      summary: Consultar recomendaciones de eventos
+      description: |
+        Requiere un JWT RS256 válido con rol CLIENTE. El servicio obtiene el subject del JWT y
+        consulta con token de servicio el historial de compras en ms-ventas. Obtiene el catálogo
+        paginado de ms-eventos y, cuando hay compras, solicita en lote sus categorías mediante el
+        endpoint interno de ms-eventos. La respuesta incluye eventos futuros; excluye los IDs del
+        historial cuando este está disponible.
+
+        Usa PERSONALIZED cuando el historial no está vacío, las categorías de todas las compras se
+        resolvieron completamente y existe al menos un evento futuro elegible que coincide con esas
+        categorías; ordena primero coincidencias y luego por fecha de inicio y eventId. Si no hay
+        coincidencias, usa FALLBACK, ordenado por fecha de inicio y eventId. También activa FALLBACK
+        un historial vacío o no disponible, o una resolución de categorías parcial o fallida. Si
+        falla Ventas, historyAvailable es false y no es posible excluir compras anteriores; si falla
+        la resolución de categorías pero Ventas sí respondió, historyAvailable permanece true. El
+        límite por defecto es 5.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Recomendaciones generadas con personalización o con el fallback basado en el catálogo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationResponse'
+        '400':
+          $ref: '#/components/responses/InvalidLimit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          $ref: '#/components/responses/CatalogBadGateway'
+        '503':
+          $ref: '#/components/responses/CatalogUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /actuator/health:
+    get:
+      tags:
+        - Salud
+      summary: Consultar la salud del servicio
+      description: Endpoint de Spring Boot Actuator permitido sin autenticación.
+      security: []
+      responses:
+        '200':
+          description: Estado de salud agregado distinto de DOWN o OUT_OF_SERVICE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: El estado agregado de salud es DOWN u OUT_OF_SERVICE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT firmado con RS256. Se validan firma, vencimiento, subject no vacío y roles como lista
+        no vacía, sin duplicados y limitada a CLIENTE, EVENT_OWNER y ADMINISTRADOR. La operación
+        requiere además el rol CLIENTE.
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Máximo de recomendaciones; debe aparecer una sola vez si se especifica.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 20
+        default: 5
+  responses:
+    InvalidLimit:
+      description: |
+        El parámetro limit se repitió, no es un entero o está fuera del rango 1–20. El controlador
+        lanza una respuesta HTTP 400 sin un DTO de error propio.
+    Unauthorized:
+      description: |
+        JWT ausente o inválido; Spring Security responde 401 sin un cuerpo de error definido por el servicio.
+    Forbidden:
+      description: |
+        JWT válido sin rol CLIENTE; Spring Security responde 403 sin un cuerpo de error definido por el servicio.
+    CatalogBadGateway:
+      description: |
+        Respuesta HTTP no exitosa distinta de 5xx desde ms-eventos, o respuesta de catálogo inválida.
+        No hay un DTO de error propio en este servicio.
+    CatalogUnavailable:
+      description: |
+        Ms-eventos respondió con 5xx o el catálogo no está disponible por error de conexión o timeout.
+        No hay un DTO de error propio en este servicio.
+    InternalError:
+      description: Error inesperado no transformado por el controlador; no hay un DTO de error propio.
+  schemas:
+    RecommendationResponse:
+      type: object
+      required:
+        - source
+        - historyAvailable
+        - recommendations
+      properties:
+        source:
+          $ref: '#/components/schemas/RecommendationSource'
+        historyAvailable:
+          type: boolean
+          description: Indica si se pudo obtener y validar el historial de Ventas.
+        recommendations:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecommendationEvent'
+    RecommendationSource:
+      type: string
+      enum:
+        - PERSONALIZED
+        - FALLBACK
+      description: Personalización por categorías de compras o selección de próximos eventos.
+    RecommendationEvent:
+      type: object
+      required:
+        - eventId
+        - name
+        - description
+        - type
+        - participants
+        - startsAt
+        - location
+      properties:
+        eventId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        type:
+          type: string
+        participants:
+          type: array
+          items:
+            type: string
+        startsAt:
+          type: string
+          format: date-time
+          description: Fecha y hora del evento con offset ISO 8601.
+        location:
+          type: string
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string

@@ -1,88 +1,70 @@
-flowchart TD
-    %% Clients / Entry Points
-    WebClient["Web Client / External API"]
-    Admin["Admin Interface"]
+---
+config:
+  theme: base
+  themeVariables:
+    edgeLabelBackground: '#ffff96'
+    lineColor: '#334155'
+    fontFamily: ''
+  flowchart:
+    curve: linear
+  layout: elk
+---
+flowchart TB
+ subgraph Clientes["Entradas"]
+        Web["Web / API"]
+        Admin["Admin"]
+  end
+ subgraph Servicios["Microservicios (Java / Spring Boot)"]
+        Identidad["<b>ms-identidad</b><br>Auth &amp; JWT RS256"]
+        Eventos["<b>ms-eventos</b><br>Eventos &amp; Publicación"]
+        Ventas["<b>ms-ventas</b><br>Inventario, Compras &amp; Outbox"]
+        Bitacora["<b>ms-bitacora</b><br>Auditoría"]
+        Recomendaciones["<b>ms-recomendaciones</b><br>Recomendaciones basadas en reglas<br>Content-Based Filtering"]
+  end
+ subgraph Broker["Mensajería Asíncrona"]
+        Rabbit[("RabbitMQ<br>ticketera.publication")]
+  end
+ subgraph Bases["Persistencia (PostgreSQL)"]
+        DB_Identidad[("PG: identidad")]
+        DB_Eventos[("PG: eventos")]
+        DB_Ventas[("PG: ventas")]
+        DB_Bitacora[("PG: bitacora")]
+  end
+    Web -- auth / login --> Identidad
+    Admin -- buscar usuarios --> Identidad
+    Admin -- gestión de eventos --> Eventos
+    Web -- eventos / publicar --> Eventos
+    Web -- disponibilidad / compras --> Ventas
+    Web -- solicitar recomendaciones (JWT) --> Recomendaciones
+    Identidad --> DB_Identidad
+    Eventos --> DB_Eventos
+    Ventas --> DB_Ventas
+    Bitacora --> DB_Bitacora
+    Recomendaciones -. historial de compras (HTTP) .-> Ventas
+    Recomendaciones -. catálogo y categorías (HTTP) .-> Eventos
+    Recomendaciones -- resultados --> Web
+    Eventos -. "Outbox: inventory.initialize y event.published" .-> Rabbit
+    Rabbit -. consumir en ventas .-> Ventas
+    Ventas -. "Outbox: inventory.initialization.result" .-> Rabbit
+    Rabbit -. consumir resultado .-> Eventos
+    Identidad -. auditoría asíncrona .-> Bitacora
+    Eventos -. auditoría asíncrona .-> Bitacora
+    Ventas -. auditoría asíncrona .-> Bitacora
 
-    %% Identity and Access Service
-    Identidad["<b>ms-identidad</b><br/>Identity & Access<br/>- Register<br/>- Login<br/>- User Admin Search<br/>- JWT Issuance RS256"]
-    
-    %% Events Management Service
-    Eventos["<b>ms-eventos</b><br/>Event Management<br/>- Create Event Draft<br/>- Edit Event<br/>- Publish Event<br/>- Manage Configuration Versions"]
-    
-    %% Sales & Inventory Service
-    Ventas["<b>ms-ventas</b><br/>Sales & Inventory<br/>- Initialize Inventory<br/>- Check Availability<br/>- Process Purchases<br/>- Issue Tickets<br/>- Close Sales"]
-    
-    %% Audit & Logging Service
-    Bitacora["<b>ms-bitacora</b><br/>Audit Logging<br/>- Log Events<br/>- Track Operations<br/>- Audit Trail"]
-    
-    %% Data Layer
-    DB_Identidad["PostgreSQL<br/>ticketera_identidad"]
-    DB_Eventos["PostgreSQL<br/>ticketera_eventos"]
-    DB_Ventas["PostgreSQL<br/>ticketera_ventas"]
-    DB_Bitacora["PostgreSQL<br/>ticketera_bitacora"]
-    
-    %% Message Broker
-    RabbitMQ["RabbitMQ Message Broker<br/>exchange: ticketera.publication"]
-    
-    %% Supporting Components
-    JWT["JWT Validation<br/>RS256 Public Key"]
-    Outbox["Outbox Pattern<br/>Event Persistence"]
-    
-    %% Client to Identidad
-    WebClient -->|POST /api/v1/auth/register<br/>POST /api/v1/auth/login| Identidad
-    Admin -->|GET /api/v1/users?email=value| Identidad
-    
-    %% Client to Eventos
-    WebClient -->|POST /api/v1/events<br/>PUT /api/v1/events/id| Eventos
-    WebClient -->|POST /api/v1/events/id/publish| Eventos
-    
-    %% Client to Ventas
-    WebClient -->|GET /api/v1/events/id/availability<br/>POST /api/v1/purchases| Ventas
-    
-    %% Identidad to Database
-    Identidad -->|JPA / Hibernate| DB_Identidad
-    
-    %% Eventos to Database
-    Eventos -->|JPA / Hibernate| DB_Eventos
-    
-    %% Ventas to Database
-    Ventas -->|JPA / Hibernate| DB_Ventas
-    
-    %% Bitacora to Database
-    Bitacora -->|JPA / Hibernate| DB_Bitacora
-    
-    %% JWT Validation Flow
-    Eventos -->|Validate JWT| JWT
-    Ventas -->|Validate JWT| JWT
-    Bitacora -->|Validate JWT| JWT
-    Identidad -->|Issue JWT| JWT
-    
-    %% Message Flows: Eventos -> Ventas
-    Eventos -->|<b>RabbitMQ</b><br/>inventory.initialize<br/>event.published| RabbitMQ
-    RabbitMQ -->|Consume: sales.inventory.initialize<br/>sales.event.published| Ventas
-    
-    %% Message Flows: Ventas -> Eventos
-    Ventas -->|inventory.initialization.result| RabbitMQ
-    RabbitMQ -->|Consume: events.inventory.initialization.result| Eventos
-    
-    %% Outbox Pattern
-    Ventas -.->|Outbox Queue<br/>Guaranteed Delivery| Outbox
-    Outbox -->|Outbox Delivery Service| RabbitMQ
-    
-    %% Audit Logging
-    Identidad -->|Log via Service Token| Bitacora
-    Eventos -->|Log via Service Token| Bitacora
-    Ventas -->|Log via Service Token| Bitacora
-    
-    %% Styling
+     Web:::external
+     Admin:::external
+     Identidad:::service
+     Eventos:::service
+     Ventas:::service
+     Bitacora:::service
+     Recomendaciones:::recommender
+     Rabbit:::infrastructure
+     DB_Identidad:::database
+     DB_Eventos:::database
+     DB_Ventas:::database
+     DB_Bitacora:::database
     classDef service fill:#4A90E2,stroke:#2E5C8A,color:#fff,font-weight:bold
     classDef database fill:#50C878,stroke:#2D7A4A,color:#fff,font-weight:bold
     classDef external fill:#FFB84D,stroke:#CC8F39,color:#000,font-weight:bold
     classDef infrastructure fill:#9B59B6,stroke:#6C3A6F,color:#fff,font-weight:bold
-    classDef component fill:#E86363,stroke:#A03E3E,color:#fff,font-weight:bold
-    
-    class Identidad,Eventos,Ventas,Bitacora service
-    class DB_Identidad,DB_Eventos,DB_Ventas,DB_Bitacora database
-    class WebClient,Admin external
-    class RabbitMQ,JWT infrastructure
-    class Outbox component
+    classDef recommender fill:#16A085,stroke:#117A65,color:#fff,font-weight:bold

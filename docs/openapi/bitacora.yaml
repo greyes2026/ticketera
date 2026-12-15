@@ -23,72 +23,14 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - name: page
-          in: query
-          required: true
-          description: Página desde 1; entero positivo sin valor predeterminado.
-          schema:
-            type: integer
-            format: int32
-            minimum: 1
-            maximum: 2147483647
-        - name: size
-          in: query
-          required: true
-          description: Tamaño de página; entero positivo sin valor predeterminado.
-          schema:
-            type: integer
-            format: int32
-            minimum: 1
-            maximum: 2147483647
-        - name: from
-          in: query
-          required: false
-          description: Límite inclusivo inferior en ISO 8601 con offset explícito.
-          schema:
-            type: string
-            format: date-time
-        - name: to
-          in: query
-          required: false
-          description: Límite inclusivo superior en ISO 8601 con offset explícito; no puede ser anterior a from.
-          schema:
-            type: string
-            format: date-time
-        - name: service
-          in: query
-          required: false
-          description: Servicio emisor exacto.
-          schema:
-            type: string
-            enum:
-              - identity
-              - audit
-              - events
-              - sales
-        - name: httpStatus
-          in: query
-          required: false
-          description: Código HTTP entero de tres dígitos, entre 100 y 599.
-          schema:
-            type: integer
-            format: int32
-            minimum: 100
-            maximum: 599
-        - name: userId
-          in: query
-          required: false
-          description: Texto no vacío ni compuesto solo por espacios.
-          schema:
-            type: string
-            minLength: 1
-        - name: correlationId
-          in: query
-          required: false
-          description: Texto no vacío ni compuesto solo por espacios.
-          schema:
-            type: string
-            minLength: 1
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/Service'
+        - $ref: '#/components/parameters/HttpStatus'
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CorrelationId'
       responses:
         '200':
           description: Página de eventos y metadatos de paginación.
@@ -97,23 +39,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuditLogPageResponse'
         '400':
-          description: INVALID_REQUEST; filtros ausentes, repetidos o inválidos.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiErrorResponse'
+          $ref: '#/components/responses/InvalidRequest'
         '401':
-          description: UNAUTHORIZED; JWT ausente o inválido.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiErrorResponse'
+          $ref: '#/components/responses/Unauthorized'
         '403':
-          description: FORBIDDEN; JWT válido sin rol ADMINISTRADOR.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiErrorResponse'
+          $ref: '#/components/responses/Forbidden'
         '503':
           description: |
             SERVICE_UNAVAILABLE si no se puede construir o registrar INICIADA antes de procesar
@@ -130,6 +60,7 @@ paths:
         - Salud
       summary: Consultar la salud del servicio
       description: Endpoint de Spring Boot Actuator permitido sin autenticación.
+      security: []
       responses:
         '200':
           description: Estado de salud agregado distinto de DOWN u OUT_OF_SERVICE.
@@ -156,6 +87,100 @@ components:
       description: |
         JWT RS256. Se validan firma, vencimiento sin tolerancia, subject no vacío y roles como lista
         no vacía, sin duplicados y limitada a CLIENTE, EVENT_OWNER y ADMINISTRADOR.
+  responses:
+    InvalidRequest:
+      description: INVALID_REQUEST; filtros ausentes, repetidos o inválidos.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    Unauthorized:
+      description: UNAUTHORIZED; JWT ausente o inválido.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    Forbidden:
+      description: FORBIDDEN; JWT válido sin rol ADMINISTRADOR.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: true
+      description: Página desde 1; entero positivo sin valor predeterminado.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 2147483647
+    Size:
+      name: size
+      in: query
+      required: true
+      description: Tamaño de página; entero positivo sin valor predeterminado.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 2147483647
+    From:
+      name: from
+      in: query
+      required: false
+      description: Límite inclusivo inferior en ISO 8601 con offset explícito.
+      schema:
+        type: string
+        format: date-time
+    To:
+      name: to
+      in: query
+      required: false
+      description: Límite inclusivo superior en ISO 8601 con offset explícito; no puede ser anterior a from.
+      schema:
+        type: string
+        format: date-time
+    Service:
+      name: service
+      in: query
+      required: false
+      description: Servicio emisor exacto.
+      schema:
+        type: string
+        enum:
+          - identity
+          - audit
+          - events
+          - sales
+    HttpStatus:
+      name: httpStatus
+      in: query
+      required: false
+      description: Código HTTP entero de tres dígitos, entre 100 y 599.
+      schema:
+        type: integer
+        format: int32
+        minimum: 100
+        maximum: 599
+    UserId:
+      name: userId
+      in: query
+      required: false
+      description: Texto no vacío ni compuesto solo por espacios.
+      schema:
+        type: string
+        minLength: 1
+    CorrelationId:
+      name: correlationId
+      in: query
+      required: false
+      description: Texto no vacío ni compuesto solo por espacios.
+      schema:
+        type: string
+        minLength: 1
   schemas:
     AuditLogPageResponse:
       type: object

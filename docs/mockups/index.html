@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#183c3a">
-  <title>Ticketera Virtual | Mockups Etapa I</title>
+  <title>Ticketera Virtual | Mockups Etapas I y II</title>
   <style>
     :root {
       color-scheme: light;
@@ -422,6 +422,11 @@
     .event-card-main { min-width: 0; }
     .event-card h3 { margin: 6px 0 4px; }
     .event-card p { margin: 0; color: var(--muted); font-size: 11px; }
+    .recommendations { margin-bottom: 18px; }
+    .recommendation-grid .event-card + .event-card { margin-top: 0; }
+    .recommendation-example { margin-top: 14px; }
+    .recommendation-example summary { cursor: pointer; color: var(--brand-2); font-size: 11px; font-weight: 750; }
+    .recommendation-example[open] summary { margin-bottom: 12px; }
     .event-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
     .event-symbol {
       display: grid;
@@ -600,7 +605,7 @@
         <span class="brand-mark" aria-hidden="true"><i data-lucide="ticket"></i></span>
         <span>
           <span class="brand-name">Ticketera</span>
-          <span class="brand-caption">Mockups · Etapa I</span>
+          <span class="brand-caption">Mockups · Etapas I y II</span>
         </span>
       </a>
 
@@ -637,7 +642,7 @@
       </nav>
 
       <div class="sidebar-bottom">
-        <strong>Etapa I · Alcance implementado</strong>
+        <strong>Etapas I y II · Alcance implementado</strong>
         Vistas estáticas para revisar recorridos y permisos.
       </div>
     </aside>
@@ -749,6 +754,67 @@
             </div>
             <span class="api-chip"><span class="method get">GET</span> /api/v1/events?page=1&amp;size=10</span>
           </div>
+
+          <section class="card card-pad recommendations" data-role-only="CLIENTE" hidden aria-labelledby="recommendationsTitle">
+            <div class="card-head">
+              <div>
+                <h2 class="section-title" id="recommendationsTitle">Recomendados para vos</h2>
+                <p>Ejemplo visual: se priorizan eventos de categorías relacionadas con tus compras anteriores.</p>
+              </div>
+              <span class="badge green">Ejemplo personalizado</span>
+            </div>
+            <div class="grid-2 recommendation-grid">
+              <article class="event-card">
+                <div class="event-card-layout">
+                  <span class="event-symbol"><i data-lucide="music-2" aria-hidden="true"></i></span>
+                  <div class="event-card-main">
+                    <h3>Jazz en el Jardín</h3>
+                    <p>RECITAL · Jardín de los Encuentros, Rosario</p>
+                    <p class="event-meta">7 feb 2027 · 20:00</p>
+                  </div>
+                </div>
+              </article>
+              <article class="event-card">
+                <div class="event-card-layout">
+                  <span class="event-symbol"><i data-lucide="music-2" aria-hidden="true"></i></span>
+                  <div class="event-card-main">
+                    <h3>Orquesta al aire libre</h3>
+                    <p>RECITAL · Plaza de la Música, Rosario</p>
+                    <p class="event-meta">21 feb 2027 · 19:30</p>
+                  </div>
+                </div>
+              </article>
+            </div>
+            <p class="tiny" style="margin:10px 0 0">La categoría se usa para ordenar, pero no forma parte de la respuesta de recomendaciones. Los eventos ya incluidos en el historial consultado se excluyen.</p>
+
+            <details class="recommendation-example">
+              <summary>Ver ejemplo general sin categorías disponibles</summary>
+              <p class="section-help" style="margin-bottom:10px">En este ejemplo no se pudieron resolver las categorías del historial. Se excluyen sus compras y se muestran próximos eventos en orden cronológico.</p>
+              <div class="grid-2 recommendation-grid">
+                <article class="event-card">
+                  <div class="event-card-layout">
+                    <span class="event-symbol"><i data-lucide="theater" aria-hidden="true"></i></span>
+                    <div class="event-card-main">
+                      <h3>Teatro breve: tres escenas</h3>
+                      <p>TEATRO · Sala La Estación, Rosario</p>
+                      <p class="event-meta">17 ene 2027 · 19:00</p>
+                    </div>
+                  </div>
+                </article>
+                <article class="event-card">
+                  <div class="event-card-layout">
+                    <span class="event-symbol"><i data-lucide="music-2" aria-hidden="true"></i></span>
+                    <div class="event-card-main">
+                      <h3>Jazz en el Jardín</h3>
+                      <p>RECITAL · Jardín de los Encuentros, Rosario</p>
+                      <p class="event-meta">7 feb 2027 · 20:00</p>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </details>
+            <div class="note blue" style="margin-top:14px">También se muestran recomendaciones generales si no se puede utilizar el historial o sus categorías. Si el historial no está disponible, no es posible excluir compras anteriores. Si falla el catálogo, no se ofrecen recomendaciones generales.</div>
+          </section>
 
           <div class="split">
             <section class="card card-pad">

@@ -16,6 +16,7 @@ paths:
       tags:
         - Disponibilidad
       summary: Consultar disponibilidad de inventario
+      security: []
       description: |
         Endpoint público, sin JWT ni parámetros de consulta. Si aún no hay inventario operativo,
         consulta a ms-eventos mediante HTTP GET, enviando X-Service-Token. Esa llamada usa 2 segundos
@@ -23,11 +24,7 @@ paths:
         eventId coincidente, o un 404 con code EVENT_NOT_FOUND; otros resultados, respuestas
         inesperadas y fallos de red se traducen a 503 SERVICE_UNAVAILABLE.
       parameters:
-        - name: eventId
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/EventId'
         - name: X-Correlation-ID
           in: header
           required: false
@@ -64,11 +61,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: INTERNAL_ERROR ante otra excepción inesperada.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/InternalError'
   /api/v1/purchases:
     post:
       tags:
@@ -174,11 +167,7 @@ paths:
         '415':
           description: El Content-Type no tiene un convertidor compatible con PurchaseRequest.
         '500':
-          description: INTERNAL_ERROR u otra falla inesperada del procesamiento.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+          $ref: '#/components/responses/InternalError'
   /api/v1/internal/events/{eventId}/sales-close:
     post:
       tags:
@@ -194,11 +183,7 @@ paths:
         - BearerAuth: []
           ServiceTokenAuth: []
       parameters:
-        - name: eventId
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/EventId'
       requestBody:
         required: true
         content:
@@ -236,17 +221,55 @@ paths:
         '415':
           description: El Content-Type no tiene un convertidor compatible con SalesCloseRequest.
         '500':
-          description: INTERNAL_ERROR ante una excepción inesperada.
+          $ref: '#/components/responses/InternalError'
+  /api/v1/internal/clients/{clientId}/purchased-events:
+    get:
+      tags:
+        - Interno
+      summary: Consultar eventos comprados por un cliente
+      description: |
+        Endpoint interno autenticado exclusivamente mediante X-Service-Token; no requiere JWT.
+        Devuelve hasta maxEvents IDs de eventos distintos asociados a compras del cliente. El
+        límite predeterminado es 5 y debe estar entre 1 y 20. Si el historial tiene menos eventos,
+        devuelve los disponibles.
+      security:
+        - ServiceTokenAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ClientId'
+        - name: maxEvents
+          in: query
+          required: false
+          description: Cantidad máxima de IDs distintos; valor predeterminado 5.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 20
+            default: 5
+      responses:
+        '200':
+          description: Historial de eventos comprados, con IDs distintos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchasedEventsResponse'
+        '400':
+          description: INVALID_REQUEST; maxEvents no es un entero entre 1 y 20.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Token de servicio ausente, inválido o no configurado.
+        '500':
+          description: Error inesperado al consultar el historial de compras.
   /actuator/health:
     get:
       tags:
         - Salud
       summary: Consultar la salud del servicio
       description: Endpoint de Spring Boot Actuator permitido sin autenticación.
+      security: []
       responses:
         '200':
           description: Estado de salud agregado distinto de DOWN o OUT_OF_SERVICE.
@@ -274,6 +297,27 @@ components:
       in: header
       name: X-Service-Token
       description: Token compartido comparado en tiempo constante con la configuración service.token.
+  responses:
+    InternalError:
+      description: INTERNAL_ERROR ante una excepción inesperada del servicio.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  parameters:
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+    ClientId:
+      name: clientId
+      in: path
+      required: true
+      description: Identificador del cliente cuyo historial se consulta.
+      schema:
+        type: string
   schemas:
     AvailabilityResponse:
       type: object
@@ -538,6 +582,15 @@ components:
           type: string
           enum:
             - CLOSED
+    PurchasedEventsResponse:
+      type: object
+      required:
+        - eventIds
+      properties:
+        eventIds:
+          type: array
+          items:
+            type: string
     HealthResponse:
       type: object
       required:

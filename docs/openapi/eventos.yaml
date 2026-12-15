@@ -48,8 +48,11 @@ paths:
       summary: Listar eventos visibles
       description: |
         La autenticación es opcional; una credencial ausente o inválida se trata como una consulta anónima.
-        Los eventos se ordenan por fecha de inicio ascendente. page y size deben ser enteros positivos;
-        page comienza en 1.
+        Un Administrador ve todos los eventos; un EVENT_OWNER ve sus eventos en BORRADOR o
+        ERROR_PUBLICACION, sus eventos ya iniciados y los eventos públicos publicados futuros.
+        Los demás solicitantes, incluidos clientes y anónimos, ven solo eventos PUBLICADO cuyo
+        inicio es futuro. Los resultados se ordenan por fecha de inicio ascendente. page y size son
+        obligatorios, deben ser enteros positivos y page comienza en 1.
       security:
         - BearerAuth: []
         - {}
@@ -110,8 +113,10 @@ paths:
         - Eventos
       summary: Reemplazar los datos y la oferta de un evento
       description: |
-        Requiere un JWT válido. Solo actualiza eventos en BORRADOR cuyo ownerId coincide con el subject
-        del token; un Administrador no omite esta comprobación de propiedad.
+        Requiere Authorization: Bearer y solo actualiza eventos en BORRADOR cuyo ownerId coincide
+        con el subject del JWT; un Administrador no omite esta comprobación de propiedad. No exige
+        explícitamente un rol concreto si el subject coincide con el propietario. Un Bearer inválido
+        se interpreta como subject ausente y produce 404; sin un Bearer reconocible responde 401.
       security:
         - BearerAuth: []
       requestBody:
@@ -130,7 +135,7 @@ paths:
         '400':
           $ref: '#/components/responses/InvalidRequest'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: No se recibió un encabezado Authorization con esquema Bearer.
         '404':
           $ref: '#/components/responses/EventNotFound'
         '409':
@@ -150,7 +155,12 @@ paths:
       tags:
         - Eventos
       summary: Actualizar la descripción de un evento
-      description: Requiere el rol EVENT_OWNER o ADMINISTRADOR y que el usuario sea propietario, salvo Administrador.
+      description: |
+        Requiere un JWT válido. El usuario debe ser propietario del evento o tener rol ADMINISTRADOR;
+        para esta ruta la implementación no exige explícitamente EVENT_OWNER al propietario. Un
+        usuario sin acceso recibe 404 para no revelar el evento. Solo admite estados BORRADOR,
+        PUBLICADO y ERROR_PUBLICACION; la descripción debe ser texto no vacío ni compuesto solo
+        por espacios. El cuerpo se parsea como JSON aunque el mapping no restringe Content-Type.
       security:
         - BearerAuth: []
       requestBody:
@@ -298,15 +308,17 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           description: |
-            Evento inexistente/no accesible, o Ventas informa que el evento no existe en su sistema.
+            EVENT_NOT_FOUND; el evento no existe o el usuario no tiene acceso.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Estado incompatible, ventas existentes (respuesta 409 de Ventas con EXISTING_SALES),
-            o conflicto de configuración/estado informado por Ventas.
+            Estado incompatible o conflicto de configuración del cierre de ventas. Si Ventas
+            respondiera con un 409 cuyo cuerpo incluyera EXISTING_SALES, se devuelve EVENT_HAS_SALES;
+            la versión actual de ms-ventas responde EVENT_HAS_SALES, que no coincide con esa cadena
+            y por ello se convierte en 503 SALES_CLOSE_UNCONFIRMED.
           content:
             application/json:
               schema:
@@ -314,8 +326,9 @@ paths:
         '503':
           description: |
             El cierre de ventas no pudo confirmarse, incluida una respuesta inesperada, error de red
-            o timeout; respuestas HTTP de Ventas distintas de 404 y los conflictos reconocidos también
-            se convierten en SALES_CLOSE_UNCONFIRMED. El evento no se devuelve a BORRADOR.
+            o timeout. Incluye los errores HTTP no reconocidos de Ventas y el 409 EVENT_HAS_SALES de
+            la versión actual, que el cliente de Eventos no reconoce por comparar con EXISTING_SALES.
+            El evento no se devuelve a BORRADOR.
           content:
             application/json:
               schema:
@@ -349,6 +362,43 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           $ref: '#/components/responses/EventNotFound'
+        '500':
+          description: Error inesperado al consultar el repositorio.
+  /api/v1/internal/events/categories:
+    post:
+      tags:
+        - Interno
+      summary: Resolver categorías de eventos
+      description: |
+        Endpoint interno autenticado exclusivamente mediante X-Service-Token; no requiere JWT.
+        Recibe entre 1 y 20 IDs de evento, todos textos no vacíos y únicos. Devuelve únicamente
+        los eventos encontrados que tengan categoryId no nulo ni vacío; los IDs sin categoría o
+        inexistentes se omiten, por lo que la respuesta puede ser parcial.
+      security:
+        - ServiceTokenAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventCategoriesRequest'
+      responses:
+        '200':
+          description: Categorías encontradas; puede no incluir todos los IDs solicitados.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventCategoriesResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          description: Token de servicio ausente, inválido o no configurado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          description: El Content-Type no es application/json.
         '500':
           description: Error inesperado al consultar el repositorio.
   /actuator/health:
@@ -439,12 +489,15 @@ components:
         name:
           type: string
           minLength: 1
+          description: No puede ser null, vacío ni estar compuesto solo por espacios.
         description:
           type: string
           minLength: 1
+          description: No puede ser null, vacío ni estar compuesto solo por espacios.
         type:
           type: string
           minLength: 1
+          description: Tipo libre, no puede ser null, vacío ni estar compuesto solo por espacios.
         categoryId:
           type: string
           enum:
@@ -458,6 +511,7 @@ components:
           items:
             type: string
             minLength: 1
+          description: Obligatorio; puede estar vacío, pero cada elemento debe contener texto no blanco.
         startsAt:
           type: string
           format: date-time
@@ -465,6 +519,7 @@ components:
         location:
           type: string
           minLength: 1
+          description: No puede ser null, vacío ni estar compuesto solo por espacios.
         zones:
           type: array
           description: Puede estar vacío. Los campos dependen del tipo de zona.
@@ -480,6 +535,7 @@ components:
         zoneId:
           type: string
           minLength: 1
+          description: Se recortan espacios externos; no puede quedar vacío.
         priceARS:
           type: string
           description: Decimal positivo que, normalizado a dos decimales, sigue siendo positivo.
@@ -490,15 +546,17 @@ components:
             - UNNUMBERED
         seatNumbers:
           type: array
+          minItems: 1
+          uniqueItems: true
           items:
             type: integer
             minimum: 1
-          description: Requerido y no vacío para NUMBERED; no debe tener valores para UNNUMBERED.
+          description: Requerido, no vacío y sin duplicados para NUMBERED; no debe tener valores para UNNUMBERED.
         capacity:
           type: integer
           minimum: 1
           nullable: true
-          description: Requerido para UNNUMBERED; no debe ser distinto de null para NUMBERED.
+          description: Requerido y positivo para UNNUMBERED; debe ser null para NUMBERED.
     UpdateDescriptionRequest:
       type: object
       required:
@@ -692,6 +750,39 @@ components:
           type: boolean
           enum:
             - true
+    EventCategoriesRequest:
+      type: object
+      required:
+        - eventIds
+      properties:
+        eventIds:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+      description: Los IDs deben ser textos no vacíos y no repetirse.
+    EventCategoriesResponse:
+      type: object
+      required:
+        - categories
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventCategory'
+    EventCategory:
+      type: object
+      required:
+        - eventId
+        - categoryId
+      properties:
+        eventId:
+          type: string
+        categoryId:
+          type: string
     ErrorResponse:
       type: object
       required:

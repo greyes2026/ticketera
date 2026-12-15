@@ -15,6 +15,7 @@ paths:
       tags:
         - Autenticación
       summary: Registrar una cuenta de Cliente
+      security: []
       description: |
         Endpoint público. Normaliza el correo (trim y minúsculas) antes de validarlo y guardarlo.
         La contraseña se almacena como hash y la cuenta recibe únicamente el rol CLIENTE.
@@ -53,6 +54,7 @@ paths:
       tags:
         - Autenticación
       summary: Iniciar sesión
+      security: []
       description: |
         Endpoint público. Emite un JWT firmado con RS256 con los roles actuales y vigencia de 30 minutos.
         Login no exige la longitud mínima de contraseña del registro.
@@ -97,12 +99,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - name: email
-          in: query
-          required: true
-          description: Correo a normalizar y buscar exactamente; la ausencia o formato inválido da 400.
-          schema:
-            type: string
+        - $ref: '#/components/parameters/Email'
       responses:
         '200':
           description: Cliente encontrado.
@@ -128,21 +125,8 @@ paths:
           description: Error inesperado no transformado por el manejador global.
   /api/v1/users/{userId}/roles/{role}:
     parameters:
-      - name: userId
-        in: path
-        required: true
-        description: UUID canónico del usuario destinatario.
-        schema:
-          type: string
-          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-      - name: role
-        in: path
-        required: true
-        description: Solo el valor exacto EVENT_OWNER está implementado.
-        schema:
-          type: string
-          enum:
-            - EVENT_OWNER
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/Role'
     put:
       tags:
         - Usuarios
@@ -217,6 +201,7 @@ paths:
         - Salud
       summary: Consultar la salud del servicio
       description: Endpoint de Spring Boot Actuator permitido sin autenticación.
+      security: []
       responses:
         '200':
           description: El estado agregado del servicio no está DOWN ni OUT_OF_SERVICE.
@@ -271,6 +256,33 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ApiErrorResponse'
+  parameters:
+    Email:
+      name: email
+      in: query
+      required: true
+      description: |
+        Correo a normalizar y buscar exactamente; la ausencia o formato inválido da 400. Se limita
+        a 254 unidades UTF-16 y exige un único @ con partes no vacías y sin espacios internos.
+      schema:
+        type: string
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: UUID canónico del usuario destinatario.
+      schema:
+        type: string
+        pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    Role:
+      name: role
+      in: path
+      required: true
+      description: Solo el valor exacto EVENT_OWNER está implementado.
+      schema:
+        type: string
+        enum:
+          - EVENT_OWNER
   schemas:
     RegisterRequest:
       type: object
@@ -280,9 +292,13 @@ components:
       properties:
         email:
           type: string
-          description: Correo electrónico. El servicio aplica trim y minúsculas antes de validar y almacenar el valor.
+          description: |
+            Correo electrónico. El servicio aplica trim y minúsculas antes de validar y almacenar
+            el valor; limita el correo normalizado a 254 unidades UTF-16, exige exactamente un @,
+            una parte local y un dominio no vacíos, y rechaza espacios internos.
         password:
           type: string
+          minLength: 8
           description: |
             Al menos 8 puntos de código y como máximo 72 bytes UTF-8. Se usa sin trim ni normalización.
     LoginRequest:
@@ -293,7 +309,7 @@ components:
       properties:
         email:
           type: string
-          description: Correo sujeto a las reglas de normalización y sintaxis del registro.
+          description: Correo sujeto a las reglas de normalización y sintaxis del registro, incluido el máximo de 254 unidades UTF-16.
         password:
           type: string
           minLength: 1
@@ -314,6 +330,8 @@ components:
           type: array
           items:
             type: string
+            enum:
+              - CLIENTE
     LoginResponse:
       type: object
       required:
@@ -347,6 +365,10 @@ components:
           type: array
           items:
             type: string
+            enum:
+              - CLIENTE
+              - EVENT_OWNER
+              - ADMINISTRADOR
     UserRolesResponse:
       type: object
       required:
@@ -360,6 +382,9 @@ components:
           type: array
           items:
             type: string
+            enum:
+              - CLIENTE
+              - EVENT_OWNER
     ApiErrorResponse:
       type: object
       required:
