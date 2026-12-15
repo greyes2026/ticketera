@@ -8,37 +8,45 @@ context: |
 
   - Proyecto académico: Ticketera Virtual para Tópicos de Ingeniería de Software II.
   - Idioma de todos los artefactos y comunicación: español.
-  - Fuentes autorizadas:
-    - Enunciado-TP-2026.md
-    - contratos-v2.md
-  - Ambas fuentes constituyen conjuntamente el marco normativo del proyecto.
-  - El proyecto tiene alcance de MVP académico de Primera Entrega.
+  - Fuentes normativas por etapa:
+    - Etapa I (Primera Entrega):
+      - Enunciado-TP-2026.md
+      - contratos-v2.md
+      - Ambas fuentes constituyen conjuntamente el marco normativo de Etapa I.
+    - Etapa II:
+      - openspec/ssot-etapa-ii.md es la fuente normativa y autoritativa de requisitos y decisiones.
+      - proposal.md aprobado de cada change establece el alcance aprobado que se deriva de la SSOT.
+      - Los contratos existentes y el código del repositorio sirven como referencias para verificar compatibilidad e integración, pero no limitan los requisitos definidos en la SSOT.
 
   ## B. Reglas de comportamiento transversal
 
-  - Analizar y cruzar ambas fuentes autorizadas antes de elaborar propuestas o especificaciones.
-  - No inventar requisitos, reglas de negocio ni decisiones técnicas fuera de las fuentes autorizadas.
+  - Analizar y cruzar las fuentes normativas aplicables a la etapa antes de elaborar propuestas o especificaciones. Cuando existan varias fuentes normativas para una misma etapa, analizarlas conjuntamente.
+  - No inventar requisitos, reglas de negocio ni decisiones técnicas fuera de las fuentes normativas aplicables. Una vez aprobado el proposal.md, respetar el alcance establecido para el change.
   - Diferenciar explícitamente los hechos documentados de las inferencias técnicas.
   - Identificar contradicciones, dudas e información faltante; consultar al desarrollador antes de resolver ambigüedades.
   - No cuestionar ni reabrir decisiones previamente aprobadas.
-  - Mantener el alcance del MVP académico y evitar sobreingeniería, complejidad innecesaria y patrones enterprise que no estén justificados.
-  - **Restricción absoluta de Explore (solo lectura):** Durante `/opsx-explore` o `/openspec-explore` (fase Explore), analizar exclusivamente las fuentes autorizadas y el estado actual del repositorio. Está terminantemente prohibido implementar código o crear, editar, eliminar o mover archivos, así como **solicitar autorización al usuario para realizar escrituras**. Ante cualquier pedido o sugerencia de modificar archivos en Explore, debes rechazarlo directamente y recordar que debe ejecutarse fuera de Explore (mediante `propose` o `apply`). Esta regla anula cualquier permiso condicional de escritura de la skill.
-  - **Acuerdos de alcance MVP ya cerrados (no reabrir ni marcar como bloqueantes):**
+  - Respetar el alcance acordado para cada etapa y cambio, evitando sobreingeniería, complejidad innecesaria y patrones enterprise que no estén justificados.
+  - **Restricción absoluta de Explore (solo lectura):** Durante `/opsx-explore` o `/openspec-explore` (fase Explore), analizar exclusivamente las fuentes normativas aplicables a la etapa y el estado actual del repositorio. Está terminantemente prohibido implementar código o crear, editar, eliminar o mover archivos, así como **solicitar autorización al usuario para realizar escrituras**. Ante cualquier pedido o sugerencia de modificar archivos en Explore, debes rechazarlo directamente y recordar que debe ejecutarse fuera de Explore (mediante `propose` o `apply`). Esta regla anula cualquier permiso condicional de escritura de la skill.
+  - **Acuerdos de alcance de Etapa I ya cerrados (no reabrir ni marcar como bloqueantes):**
     - **Estado `FINALIZADO`:** En Etapa I no se implementa transición automática ni endpoint para finalizar eventos; solo se respeta como estado válido en las consultas y rechazos ya definidos en `contratos-v2.md`.
-    - **Simulador de pago (`422 PAYMENT_REJECTED`):** El disparador determinista de rechazo es un detalle interno de diseño y pruebas de `ms-ventas`, no un bloqueante de alcance del MVP.
+    - **Simulador de pago (`422 PAYMENT_REJECTED`):** El disparador determinista de rechazo es un detalle interno de diseño y pruebas de `ms-ventas`, no constituye un bloqueante del alcance acordado para Etapa I.
     - **Bitácora (RabbitMQ):** No se exige autenticación adicional a nivel de mensaje para los servicios emisores; se utiliza la conexión estándar al broker y la topología definida en `contratos-v2.md`.
 
 rules:
   proposal:
-    - Listar explícitamente dudas, contradicciones o vacíos detectados en las fuentes autorizadas.
+    - Listar explícitamente dudas, contradicciones o vacíos detectados en las fuentes normativas aplicables a cada etapa.
     - No reabrir decisiones previamente aprobadas.
 
   specs:
-    - Trazar cada requisito estrictamente a Enunciado-TP-2026.md o contratos-v2.md, sin agregar casos no contemplados.
+    - Para Etapa I, analizar conjuntamente Enunciado-TP-2026.md y contratos-v2.md, y trazar cada requisito a la fuente o fuentes que lo respaldan.
+    - Para Etapa II, derivar los requisitos de openspec/ssot-etapa-ii.md, respetando el alcance del change establecido en el proposal.md aprobado de cada change.
+    - No omitir requisitos de la SSOT por no estar contemplados en el Enunciado o en contratos-v2.md.
+    - No inventar requisitos ni incorporar funcionalidades fuera del alcance aprobado del change.
 
   design:
-    - Respetar los contratos definidos en contratos-v2.md.
-    - Mantener una arquitectura simple orientada al MVP.
+    - Para Etapa I, respetar el marco normativo conjunto de Enunciado-TP-2026.md y contratos-v2.md.
+    - Para Etapa II, respetar las definiciones arquitectónicas y técnicas de openspec/ssot-etapa-ii.md y el alcance del proposal.md aprobado de cada change.
+    - Mantener una arquitectura simple, adecuada al alcance aprobado de cada etapa.
     - Evitar patrones enterprise innecesarios y complejidad que no esté justificada por el alcance acordado.
 
   tasks:
@@ -47,12 +55,14 @@ rules:
 operations:
   apply:
     guidance:
-      - No comenzar la implementación hasta que los artefactos necesarios del cambio estén aprobados.
-      - Cumplir estrictamente con contratos-v2.md, las especificaciones aprobadas y el alcance MVP definido.
+      - No comenzar la implementación hasta que los artefactos necesarios del change estén aprobados.
+      - Para Etapa I, cumplir estrictamente con el marco normativo conjunto de Enunciado-TP-2026.md y contratos-v2.md, las especificaciones aprobadas y el alcance aprobado para Etapa I.
+      - Para Etapa II, cumplir con openspec/ssot-etapa-ii.md, el proposal.md aprobado de cada change y los artefactos del change aprobados.
 
   archive:
     guidance:
-      - Verificar la coherencia entre las especificaciones, las tareas completadas y el código implementado antes de cerrar el cambio.
-      - Comprobar que todos los requisitos incluidos en el alcance del cambio estén cubiertos.
-      - Verificar que no existan desviaciones respecto a contratos-v2.md.
-      - No exigir la implementación de requisitos pertenecientes a otros cambios pendientes.
+      - Verificar la coherencia entre las especificaciones, las tareas completadas y el código implementado antes de cerrar el change.
+      - Comprobar que todos los requisitos incluidos en el alcance del change estén cubiertos.
+      - Para Etapa I, verificar que no existan desviaciones respecto de Enunciado-TP-2026.md y contratos-v2.md.
+      - Para Etapa II, verificar la coherencia con openspec/ssot-etapa-ii.md y el proposal.md aprobado de cada change.
+      - No exigir la implementación de requisitos pertenecientes a otros changes pendientes.

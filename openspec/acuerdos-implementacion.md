@@ -1,8 +1,8 @@
-# Decisiones y Parches de MVP — Etapa I
+# Acuerdos de Implementación — Etapa I
 
 Este archivo registra decisiones puntuales y parches temporales acordados para destrabar la implementación del MVP sin rediseñar el dominio ni alterar anticipadamente los artefactos base del change.
 
-Que un ADR esté aprobado lo hace vinculante en lo acordado, pero no implica que contenga todos los detalles técnicos de implementación; los huecos no resueltos deben tratarse como decisiones de implementación pendientes o reportarse como bloqueo en lugar de inferirse.
+Que un acuerdo esté aprobado lo hace vinculante en lo acordado, pero no implica que contenga todos los detalles técnicos de implementación; los huecos no resueltos deben tratarse como decisiones de implementación pendientes o reportarse como bloqueo en lugar de inferirse.
 
 ## PARC-001 — Normalización y reutilización de participantes (Tarea 2.1)
 
@@ -12,7 +12,7 @@ Que un ADR esté aprobado lo hace vinculante en lo acordado, pero no implica que
   * **Clave de comparación:** aplicar `trim()`, colapsar espacios internos consecutivos en un único espacio y convertir con `toLowerCase(Locale.ROOT)`.
   * **Valor persistido:** guardar el nombre con recorte y colapso de espacios a uno solo, conservando el *casing* original ingresado.
   * **Reutilización:** si ya existe un participante con la misma clave normalizada, reutilizar ese registro y su ID; si no existe, crear uno nuevo.
-  * **Integridad en base de datos:** exigir una restricción de unicidad (`UNIQUE`) sobre el valor normalizado persistido en PostgreSQL 16 para evitar duplicados ante inserciones concurrentes. La implementación deberá definir cómo se representa ese valor en PostgreSQL y cómo se mapea con JPA/Hibernate (sin necesidad de resolverlo dentro de este ADR).
+  * **Integridad en base de datos:** exigir una restricción de unicidad (`UNIQUE`) sobre el valor normalizado persistido en PostgreSQL 16 para evitar duplicados ante inserciones concurrentes. La implementación deberá definir cómo se representa ese valor en PostgreSQL y cómo se mapea con JPA/Hibernate (sin necesidad de resolverlo dentro de este acuerdo).
 * **Exclusiones explícitas:**
   * Sin eliminación/normalización de tildes o diacríticos en este parche.
   * Sin coincidencia difusa (*fuzzy matching*).
