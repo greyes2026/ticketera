@@ -191,7 +191,15 @@ public class EventService {
                 throw new EventNotFoundException("Evento no encontrado.");
             }
         }
-        
+
+        return detailResponse(event, isOwner || isAdmin);
+    }
+
+    /**
+     * Arma la respuesta de detalle de un evento ya cargado, sin validar acceso ni abrir una
+     * transacción propia. Sin includePrivate omite zonas y configurationVersion, como la vista pública.
+     */
+    public EventResponse detailResponse(Event event, boolean includePrivate) {
         EventResponse response = new EventResponse();
         response.setEventId(event.getEventId());
         response.setName(event.getName());
@@ -209,7 +217,7 @@ public class EventService {
         response.setParticipants(participants);
         
         // Agregar zonas solo para propietario o admin
-        if (isOwner || isAdmin) {
+        if (includePrivate) {
             response.setConfigurationVersion(event.getConfigurationVersion());
             List<EventResponse.ZoneResponse> zones = eventZoneRepository.findByEventId(event.getEventId()).stream()
                     .map(this::mapZoneToResponse)

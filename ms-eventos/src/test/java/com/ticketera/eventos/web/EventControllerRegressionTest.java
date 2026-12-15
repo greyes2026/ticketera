@@ -1,5 +1,10 @@
 package com.ticketera.eventos.web;
 
+import com.ticketera.eventos.catalog.CatalogCacheSettings;
+import com.ticketera.eventos.catalog.CatalogGenerationReader;
+import com.ticketera.eventos.catalog.PublicCatalogCache;
+import com.ticketera.eventos.catalog.PublicCatalogReader;
+import com.ticketera.eventos.catalog.PublicCatalogSnapshotLoader;
 import com.ticketera.eventos.config.JwtTokenProvider;
 import com.ticketera.eventos.config.EventApiSecurityConfiguration;
 import com.ticketera.eventos.dto.EventResponse;
@@ -30,8 +35,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(EventController.class)
-@Import(EventApiSecurityConfiguration.class)
+@WebMvcTest(controllers = EventController.class, properties = "catalog.cache.enabled=false")
+@Import({EventApiSecurityConfiguration.class, PublicCatalogReader.class, CatalogCacheSettings.class})
 class EventControllerRegressionTest {
 
     @Autowired
@@ -41,6 +46,13 @@ class EventControllerRegressionTest {
     private EventService eventService;
     @MockitoBean
     private JwtTokenProvider jwtTokenProvider;
+    // Caché deshabilitada: los GET delegan en EventService como antes de la 2.5.
+    @MockitoBean
+    private CatalogGenerationReader catalogGenerationReader;
+    @MockitoBean
+    private PublicCatalogSnapshotLoader publicCatalogSnapshotLoader;
+    @MockitoBean
+    private PublicCatalogCache publicCatalogCache;
 
     @Test
     void existingDraftCreationRouteStillAcceptsAnEventOwner() throws Exception {

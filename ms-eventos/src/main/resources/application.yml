@@ -61,6 +61,13 @@ service:
 sales:
   base-url: ${SALES_BASE_URL:http://localhost:8083}
 
+# Cache-Aside del catálogo público en Redis. Listados: TTL fijo de 2 minutos (no configurable).
+# Detalle: entre 15m y 60m según event-catalog-cache. Deshabilitada, los GET consultan solo PostgreSQL.
+catalog:
+  cache:
+    enabled: ${CATALOG_CACHE_ENABLED:true}
+    detail-ttl: ${CATALOG_CACHE_DETAIL_TTL:15m}
+
 events:
   publication:
     timeout: ${EVENT_PUBLICATION_TIMEOUT:30s}

@@ -2,6 +2,7 @@ package com.ticketera.eventos.web;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticketera.eventos.catalog.PublicCatalogReader;
 import com.ticketera.eventos.config.JwtTokenProvider;
 import com.ticketera.eventos.dto.CreateEventRequest;
 import com.ticketera.eventos.dto.ErrorResponse;
@@ -26,11 +27,14 @@ import io.jsonwebtoken.JwtException;
 public class EventController {
     
     private final EventService eventService;
+    private final PublicCatalogReader publicCatalogReader;
     private final JwtTokenProvider jwtTokenProvider;
     private final ObjectMapper objectMapper;
-    
-    public EventController(EventService eventService, JwtTokenProvider jwtTokenProvider, ObjectMapper objectMapper) {
+
+    public EventController(EventService eventService, PublicCatalogReader publicCatalogReader,
+                           JwtTokenProvider jwtTokenProvider, ObjectMapper objectMapper) {
         this.eventService = eventService;
+        this.publicCatalogReader = publicCatalogReader;
         this.jwtTokenProvider = jwtTokenProvider;
         this.objectMapper = objectMapper;
     }
@@ -146,7 +150,7 @@ public class EventController {
                 }
             }
             
-            EventResponse response = eventService.getEventDetail(eventId, userId, roles);
+            EventResponse response = publicCatalogReader.getEventDetail(eventId, userId, roles);
             return ResponseEntity.ok(response);
             
         } catch (EventNotFoundException e) {
@@ -219,7 +223,7 @@ public class EventController {
                 }
             }
             
-            Page<EventResponse> eventPage = eventService.listEvents(page, size, userId, roles);
+            Page<EventResponse> eventPage = publicCatalogReader.listEvents(page, size, userId, roles);
             PaginatedResponse<EventResponse> response = new PaginatedResponse<>(
                     eventPage.getContent(),
                     eventPage.getNumber() + 1,

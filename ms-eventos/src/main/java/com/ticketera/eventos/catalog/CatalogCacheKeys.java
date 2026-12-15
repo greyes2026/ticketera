@@ -21,6 +21,16 @@ public final class CatalogCacheKeys {
         return ENTRY_PREFIX + generation + ":";
     }
 
+    /** Página del listado público; page y size se validan antes de formar la clave. */
+    public static String listKey(long generation, int page, int size) {
+        return entryPrefix(generation) + "list:" + page + ":" + size;
+    }
+
+    /** Detalle público de un evento. */
+    public static String detailKey(long generation, String eventId) {
+        return entryPrefix(generation) + "detail:" + eventId;
+    }
+
     /** Generación de una clave de entrada, o vacío si la clave no sigue el formato. */
     static OptionalLong generationOf(String key) {
         if (key == null || !key.startsWith(ENTRY_PREFIX)) {

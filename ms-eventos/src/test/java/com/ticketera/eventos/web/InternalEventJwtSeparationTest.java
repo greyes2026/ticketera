@@ -1,5 +1,10 @@
 package com.ticketera.eventos.web;
 
+import com.ticketera.eventos.catalog.CatalogCacheSettings;
+import com.ticketera.eventos.catalog.CatalogGenerationReader;
+import com.ticketera.eventos.catalog.PublicCatalogCache;
+import com.ticketera.eventos.catalog.PublicCatalogReader;
+import com.ticketera.eventos.catalog.PublicCatalogSnapshotLoader;
 import com.ticketera.eventos.config.EventApiSecurityConfiguration;
 import com.ticketera.eventos.config.JwtTokenProvider;
 import com.ticketera.eventos.dto.EventCategory;
@@ -33,8 +38,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Usa el JwtTokenProvider real: un JWT aceptado por una ruta de usuario no autoriza la ruta interna. */
 @WebMvcTest(controllers = {EventController.class, InternalEventController.class},
-        properties = "service.token=" + InternalEventJwtSeparationTest.SERVICE_TOKEN)
-@Import({EventApiSecurityConfiguration.class, JwtTokenProvider.class})
+        properties = {"service.token=" + InternalEventJwtSeparationTest.SERVICE_TOKEN, "catalog.cache.enabled=false"})
+@Import({EventApiSecurityConfiguration.class, JwtTokenProvider.class,
+        PublicCatalogReader.class, CatalogCacheSettings.class})
 class InternalEventJwtSeparationTest {
 
     static final String SERVICE_TOKEN = "token-interno-de-prueba";
@@ -48,6 +54,13 @@ class InternalEventJwtSeparationTest {
     private EventService eventService;
     @MockitoBean
     private EventRepository eventRepository;
+    // Caché deshabilitada: los GET delegan en EventService como antes de la 2.5.
+    @MockitoBean
+    private CatalogGenerationReader catalogGenerationReader;
+    @MockitoBean
+    private PublicCatalogSnapshotLoader publicCatalogSnapshotLoader;
+    @MockitoBean
+    private PublicCatalogCache publicCatalogCache;
 
     @DynamicPropertySource
     static void jwtPublicKey(DynamicPropertyRegistry registry) {

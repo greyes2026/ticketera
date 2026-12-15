@@ -19,6 +19,14 @@ class CatalogCacheKeysTest {
     }
 
     @Test
+    void publicListingAndDetailKeysAreVersioned() {
+        assertEquals("eventos:catalog:g:3:list:2:20", CatalogCacheKeys.listKey(3, 2, 20));
+        assertEquals("eventos:catalog:g:3:detail:evt-1", CatalogCacheKeys.detailKey(3, "evt-1"));
+        assertEquals(OptionalLong.of(3), CatalogCacheKeys.generationOf(CatalogCacheKeys.listKey(3, 2, 20)));
+        assertTrue(CatalogCacheKeys.isStale(CatalogCacheKeys.detailKey(3, "evt-1"), 4));
+    }
+
+    @Test
     void onlyEntriesOfOlderGenerationsAreStale() {
         assertTrue(CatalogCacheKeys.isStale("eventos:catalog:g:4:list:1:20", 5));
         assertFalse(CatalogCacheKeys.isStale("eventos:catalog:g:5:list:1:20", 5));
